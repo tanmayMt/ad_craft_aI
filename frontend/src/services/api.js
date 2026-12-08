@@ -1,7 +1,19 @@
 import axios from 'axios';
 
+/**
+ * Normalize API base URL so Vercel env can be either:
+ * - https://ad-craft-ai.onrender.com/api  (preferred)
+ * - https://ad-craft-ai.onrender.com      (auto-appends /api)
+ */
+function resolveBaseUrl() {
+  const raw = (import.meta.env.VITE_API_URL || '/api').trim().replace(/\/+$/, '');
+  if (!raw || raw === '/api') return '/api';
+  if (raw.endsWith('/api')) return raw;
+  return `${raw}/api`;
+}
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: resolveBaseUrl(),
   timeout: 60000,
 });
 
