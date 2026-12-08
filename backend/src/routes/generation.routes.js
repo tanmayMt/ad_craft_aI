@@ -23,6 +23,8 @@ router.use(requireAuth);
 
 router.get('/provider', asyncHandler(generation.providerMeta));
 router.get('/usage', asyncHandler(generation.usage));
+router.post('/promo/estimate', asyncHandler(generation.estimatePromo));
+router.post('/:id/retry-scenes', asyncHandler(generation.retryPromo));
 router.get('/', asyncHandler(generation.list));
 router.post('/', upload.single('image'), asyncHandler(generation.create));
 router.get('/:id', asyncHandler(generation.getOne));

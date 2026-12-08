@@ -3,23 +3,37 @@
 const { prisma } = require('../config/db');
 const { env } = require('../config/env');
 const { AppError } = require('../utils/AppError');
-const { getDefaultProvider, getProvider, getProviderInfo } = require('../providers/factory');
+const { getDefaultProviderForKind, getProvider } = require('../providers/factory');
 const { toPublicJob } = require('../providers/normalize');
 const { mapProviderError } = require('../providers/errors');
-const { assertWithinLimits, incrementUsage } = require('./limits.service');
+const { isSeedanceModel } = require('../providers/schemas/replicate.schemas');
+const { runtime } = require('../config/runtime');
+const { reserveQuota, commitQuota, releaseQuota } = require('./limits.service');
+const { estimateCostUsd, estimateVideoCostUsd } = require('../config/runtime');
+const { pauseForInsufficientCredits } = require('./settings.service');
+const { assertPaidAuthorized } = require('./paidAuth.service');
 const { uploadFromUrl } = require('./cloudinary.service');
 const { isCloudinaryConfigured } = require('../config/cloudinary');
 
 const TERMINAL = new Set(['succeeded', 'failed', 'canceled']);
 
+/**
+ * Create image or single-pass video job (Seedance 2.5 / simple video).
+ * Seedance: one Replicate prediction for the full duration with optional native audio.
+ */
 async function createGenerationJob({
   userId,
   type,
   prompt,
-  inputImageUrl,
+  inputImageUrl = null,
   aspectRatio,
   seed,
   clientRequestId,
+  durationSec = 5,
+  videoSource = 'image_to_video',
+  enableAudio = true,
+  resolution = '720p',
+  videoAspectRatio = '16:9',
 }) {
   if (!prompt?.trim()) {
     throw new AppError('prompt is required', 400, 'VALIDATION_ERROR');
@@ -27,8 +41,28 @@ async function createGenerationJob({
   if (!['image', 'video'].includes(type)) {
     throw new AppError('type must be image or video', 400, 'VALIDATION_ERROR');
   }
-  if (!inputImageUrl) {
+
+  const provider = getDefaultProviderForKind(type);
+  assertPaidAuthorized(provider.name);
+
+  const model = type === 'image' ? runtime.imageModelId : runtime.videoModelId;
+  const seedance = type === 'video' && isSeedanceModel(model);
+
+  if (type === 'image' && !inputImageUrl) {
     throw new AppError('inputImageUrl is required', 400, 'VALIDATION_ERROR');
+  }
+  if (type === 'video' && videoSource === 'image_to_video' && !inputImageUrl) {
+    throw new AppError(
+      'Product image required for image-to-video (or switch to text-to-video)',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+  if (seedance) {
+    const d = Number(durationSec);
+    if (!Number.isInteger(d) || d < 4 || d > 30) {
+      throw new AppError('durationSec must be an integer from 4 to 30', 400, 'VALIDATION_ERROR');
+    }
   }
 
   if (clientRequestId) {
@@ -36,35 +70,79 @@ async function createGenerationJob({
       where: {
         userId_clientRequestId: { userId, clientRequestId },
       },
+      include: { scenes: true },
     });
-    if (existing) return toPublicJob(existing);
+    if (existing) return toPublicJob(existing, existing.scenes);
   }
 
-  await assertWithinLimits(userId, type);
+  await reserveQuota(userId, type);
+  let quotaHeld = true;
 
-  const provider = getDefaultProvider();
-  const info = getProviderInfo(provider.name);
+  const estimatedCostUsd =
+    type === 'video'
+      ? estimateVideoCostUsd({ model, durationSec, resolution })
+      : estimateCostUsd(model);
+
+  const videoMode = type === 'video' ? (seedance ? 'seedance' : 'simple') : 'simple';
 
   let job = await prisma.generationJob.create({
     data: {
       userId,
       type,
+      videoMode,
+      ...(type === 'video'
+        ? {
+            durationSec: Number(durationSec),
+            videoSource,
+            audioOptions: {
+              enableAudio: Boolean(enableAudio),
+              generateAudio: Boolean(enableAudio),
+              resolution,
+              aspectRatio: inputImageUrl ? 'adaptive' : videoAspectRatio,
+              nativeAudio: seedance,
+            },
+            progress: {
+              stage: 'submitting',
+              percent: 5,
+              message: seedance
+                ? `Submitting Seedance ${durationSec}s video (single request)…`
+                : 'Submitting video…',
+            },
+            providerRequestCount: 0,
+          }
+        : {}),
       prompt: prompt.trim(),
       inputImageUrl,
       provider: provider.name,
-      model: type === 'image' ? info.imageModel : info.videoModel,
+      model,
       status: 'queued',
+      quotaReserved: true,
+      estimatedCostUsd,
       ...(clientRequestId ? { clientRequestId } : {}),
     },
   });
 
   try {
-    const input = {
-      prompt: job.prompt,
-      inputImageUrl,
-      aspectRatio,
-      seed,
-    };
+    const input =
+      type === 'image'
+        ? {
+            prompt: job.prompt,
+            inputImageUrl,
+            aspectRatio,
+            seed,
+            model,
+          }
+        : {
+            prompt: job.prompt,
+            inputImageUrl: videoSource === 'image_to_video' ? inputImageUrl : undefined,
+            durationSec: Number(durationSec),
+            resolution,
+            aspectRatio: videoAspectRatio,
+            videoAspectRatio,
+            generateAudio: Boolean(enableAudio),
+            seed,
+            model,
+          };
 
     const submitted =
       type === 'image'
@@ -78,21 +156,47 @@ async function createGenerationJob({
         model: submitted.model,
         status: submitted.status,
         rawStatus: submitted.rawStatus || null,
+        quotaReserved: false,
+        providerRequestCount: type === 'video' ? 1 : undefined,
+        progress:
+          type === 'video'
+            ? {
+                stage: 'provider_generation',
+                percent: 20,
+                message: seedance
+                  ? 'Seedance generating full video with native audio (single API request)…'
+                  : 'Provider generating video…',
+              }
+            : undefined,
       },
     });
 
-    await incrementUsage(userId, type);
+    await commitQuota(userId, type);
+    quotaHeld = false;
   } catch (err) {
     const mapped = mapProviderError(err, provider.name);
+    if (quotaHeld) {
+      await releaseQuota(userId, type);
+      quotaHeld = false;
+    }
+    if (mapped.code === 'INSUFFICIENT_CREDITS') {
+      await pauseForInsufficientCredits(mapped.message, { jobId: job.id });
+    }
     job = await prisma.generationJob.update({
       where: { id: job.id },
       data: {
         status: 'failed',
         error: mapped.message,
         completedAt: new Date(),
+        quotaReserved: false,
+        progress: {
+          stage: 'failed',
+          percent: 100,
+          message: mapped.message,
+          errorCode: mapped.code,
+        },
       },
     });
-    // Do not invent results; surface real provider failures (incl. insufficient credits)
     throw mapped;
   }
 
@@ -102,11 +206,12 @@ async function createGenerationJob({
 async function refreshJobStatus(jobId, userId) {
   let job = await prisma.generationJob.findFirst({
     where: { id: jobId, userId },
+    include: { scenes: { orderBy: { index: 'asc' } } },
   });
   if (!job) throw new AppError('Job not found', 404, 'NOT_FOUND');
 
   if (TERMINAL.has(job.status)) {
-    return toPublicJob(job);
+    return toPublicJob(job, job.scenes);
   }
 
   if (!job.externalRequestId) {
@@ -117,7 +222,7 @@ async function refreshJobStatus(jobId, userId) {
     job.lastPolledAt &&
     Date.now() - job.lastPolledAt.getTime() < Math.min(1500, env.poll.intervalMs / 2)
   ) {
-    return toPublicJob(job);
+    return toPublicJob(job, job.scenes);
   }
 
   if (job.pollAttempts >= env.poll.maxAttempts) {
@@ -127,14 +232,19 @@ async function refreshJobStatus(jobId, userId) {
         status: 'failed',
         error: 'Polling timed out waiting for provider result',
         completedAt: new Date(),
+        progress: {
+          stage: 'failed',
+          percent: 100,
+          message: 'Polling timed out waiting for provider result',
+        },
       },
+      include: { scenes: true },
     });
-    return toPublicJob(job);
+    return toPublicJob(job, job.scenes);
   }
 
-  // Sticky provider — critical for mid-flight AI_PROVIDER switches
   const provider = getProvider(job.provider);
-  const context = { kind: job.type };
+  const context = { kind: job.type, model: job.model };
 
   const pollMeta = {
     lastPolledAt: new Date(),
@@ -146,11 +256,17 @@ async function refreshJobStatus(jobId, userId) {
 
     if (statusResult.status === 'failed' || statusResult.status === 'canceled') {
       let errorMsg = statusResult.error || `Generation ${statusResult.status}`;
+      let creditFailure = false;
       if (statusResult.error && /insufficient|credit|payment|billing/i.test(statusResult.error)) {
-        errorMsg = mapProviderError(
+        const mapped = mapProviderError(
           Object.assign(new Error(statusResult.error), { status: 402 }),
           job.provider
-        ).message;
+        );
+        errorMsg = mapped.message;
+        creditFailure = mapped.code === 'INSUFFICIENT_CREDITS';
+      }
+      if (creditFailure) {
+        await pauseForInsufficientCredits(errorMsg, { jobId: job.id });
       }
       job = await prisma.generationJob.update({
         where: { id: job.id },
@@ -160,9 +276,16 @@ async function refreshJobStatus(jobId, userId) {
           status: statusResult.status,
           error: errorMsg,
           completedAt: new Date(),
+          progress: {
+            stage: creditFailure ? 'insufficient_credits' : 'failed',
+            percent: 100,
+            message: errorMsg,
+            errorCode: creditFailure ? 'INSUFFICIENT_CREDITS' : 'PROVIDER_ERROR',
+          },
         },
+        include: { scenes: true },
       });
-      return toPublicJob(job);
+      return toPublicJob(job, job.scenes);
     }
 
     if (statusResult.status === 'succeeded') {
@@ -179,8 +302,9 @@ async function refreshJobStatus(jobId, userId) {
             error: 'Provider reported success but returned no output URLs',
             completedAt: new Date(),
           },
+          include: { scenes: true },
         });
-        return toPublicJob(job);
+        return toPublicJob(job, job.scenes);
       }
 
       const cloudinaryUrls = [];
@@ -206,24 +330,49 @@ async function refreshJobStatus(jobId, userId) {
           cloudinaryUrls,
           cloudinaryPublicIds,
           completedAt: new Date(),
+          progress: {
+            stage: 'completed',
+            percent: 100,
+            message:
+              job.videoMode === 'seedance'
+                ? 'Seedance video ready (MP4, single request)'
+                : 'Generation complete',
+          },
         },
+        include: { scenes: true },
       });
-      return toPublicJob(job);
+      return toPublicJob(job, job.scenes);
     }
 
+    const pct = Math.min(85, 20 + Math.floor(job.pollAttempts * 2));
     job = await prisma.generationJob.update({
       where: { id: job.id },
       data: {
         ...pollMeta,
         rawStatus: statusResult.rawStatus || null,
         status: statusResult.status,
+        progress:
+          job.type === 'video'
+            ? {
+                stage: 'provider_generation',
+                percent: pct,
+                message:
+                  job.videoMode === 'seedance'
+                    ? 'Seedance still generating…'
+                    : 'Provider still generating…',
+              }
+            : undefined,
       },
+      include: { scenes: true },
     });
   } catch (err) {
     const mapped = mapProviderError(err, job.provider);
     const isCredits = mapped.code === 'INSUFFICIENT_CREDITS';
     const nextRetry = job.retryCount + 1;
     const failed = isCredits || nextRetry >= 5;
+    if (isCredits) {
+      await pauseForInsufficientCredits(mapped.message, { jobId: job.id });
+    }
     job = await prisma.generationJob.update({
       where: { id: job.id },
       data: {
@@ -234,24 +383,32 @@ async function refreshJobStatus(jobId, userId) {
               status: 'failed',
               error: mapped.message,
               completedAt: new Date(),
+              progress: {
+                stage: isCredits ? 'insufficient_credits' : 'failed',
+                percent: 100,
+                message: mapped.message,
+                errorCode: mapped.code,
+              },
             }
           : {}),
       },
+      include: { scenes: true },
     });
     if (failed) {
       throw mapped;
     }
   }
 
-  return toPublicJob(job);
+  return toPublicJob(job, job.scenes);
 }
 
 async function getJob(jobId, userId) {
   const job = await prisma.generationJob.findFirst({
     where: { id: jobId, userId },
+    include: { scenes: { orderBy: { index: 'asc' } } },
   });
   if (!job) throw new AppError('Job not found', 404, 'NOT_FOUND');
-  return toPublicJob(job);
+  return toPublicJob(job, job.scenes);
 }
 
 async function listJobs(userId, { limit = 20, type } = {}) {
@@ -262,8 +419,9 @@ async function listJobs(userId, { limit = 20, type } = {}) {
     },
     orderBy: { createdAt: 'desc' },
     take: Math.min(limit, 100),
+    include: { scenes: { orderBy: { index: 'asc' } } },
   });
-  return jobs.map(toPublicJob);
+  return jobs.map((j) => toPublicJob(j, j.scenes));
 }
 
 module.exports = {

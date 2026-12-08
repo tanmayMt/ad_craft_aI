@@ -9,29 +9,69 @@ const {
   getJob,
   listJobs,
 } = require('../services/generation.service');
+const {
+  createPromoVideoJob,
+  getPromoJob,
+  retryFailedScenes,
+  ALLOWED_DURATIONS,
+} = require('../services/promoVideo.service');
+const { estimatePromoUsage } = require('../services/scenePlanner.service');
 const { getUsageSummary } = require('../services/limits.service');
 const { getProviderInfo } = require('../providers/factory');
-const { env } = require('../config/env');
+const { isSeedanceModel } = require('../providers/schemas/replicate.schemas');
+const {
+  estimateCostUsd,
+  estimateVideoCostUsd,
+  SEEDANCE_USD_PER_SEC,
+  runtime,
+} = require('../config/runtime');
 const { uploadBuffer } = require('../services/cloudinary.service');
 const { isCloudinaryConfigured } = require('../config/cloudinary');
+const { getPublicGenerationCapabilities } = require('../services/providerConfig.service');
+
+const boolPre = z.preprocess((v) => {
+  if (v === true || v === 'true' || v === '1') return true;
+  if (v === false || v === 'false' || v === '0' || v === '') return false;
+  return v;
+}, z.boolean().optional());
 
 const createSchema = z.object({
   type: z.enum(['image', 'video']),
-  prompt: z.string().min(1).max(4000),
+  prompt: z.string().min(1).max(8000),
   inputImageUrl: z.string().url().optional(),
   aspectRatio: z.string().max(32).optional(),
-  // multipart fields arrive as strings
   seed: z.preprocess(
     (v) => (v === '' || v === undefined || v === null ? undefined : v),
     z.coerce.number().int().optional()
   ),
   clientRequestId: z.string().max(128).optional(),
+  videoMode: z.enum(['simple', 'promo', 'seedance']).optional(),
+  durationSec: z.preprocess(
+    (v) => (v === '' || v == null ? undefined : v),
+    z.coerce.number().int().optional()
+  ),
+  videoSource: z.enum(['image_to_video', 'text_to_video']).optional(),
+  enableAudio: boolPre,
+  enableMusic: boolPre,
+  enableVoiceover: boolPre,
+  voiceLanguage: z.enum(['en', 'bn', 'hi']).optional(),
+  voiceScript: z.string().max(5000).optional(),
+  musicPrompt: z.string().max(1000).optional(),
+  resolution: z.enum(['480p', '720p', '4k']).optional(),
+  videoAspectRatio: z
+    .enum(['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'])
+    .optional(),
 });
 
-/**
- * Provider-agnostic create endpoint.
- * The selected provider is determined solely by AI_PROVIDER on the server.
- */
+const estimateSchema = z.object({
+  durationSec: z.coerce.number().int(),
+  enableVoiceover: z.boolean().optional(),
+  enableMusic: z.boolean().optional(),
+  enableAudio: z.boolean().optional(),
+  resolution: z.enum(['480p', '720p', '4k']).optional(),
+  videoMode: z.enum(['simple', 'promo', 'seedance']).optional(),
+});
+
 async function create(req, res) {
   const body = createSchema.parse(req.body);
 
@@ -53,7 +93,50 @@ async function create(req, res) {
     inputImageUrl = uploaded.url;
   }
 
-  if (!inputImageUrl) {
+  const caps = await getPublicGenerationCapabilities();
+  const seedanceActive = caps.video?.engine === 'seedance' || isSeedanceModel(caps.videoModel);
+  const useSinglePass =
+    seedanceActive ||
+    (Boolean(caps.video?.singleRequest) && !caps.video?.multiScenePromo);
+
+  if (body.type === 'video') {
+    // Seedance / true single-pass models: one API call for the full duration
+    if (useSinglePass && body.videoMode !== 'promo') {
+      const job = await createGenerationJob({
+        userId: req.user.id,
+        type: 'video',
+        prompt: body.prompt,
+        inputImageUrl,
+        seed: body.seed,
+        clientRequestId: body.clientRequestId,
+        durationSec: body.durationSec || 5,
+        videoSource: body.videoSource || (inputImageUrl ? 'image_to_video' : 'text_to_video'),
+        enableAudio: body.enableAudio !== false,
+        resolution: body.resolution || '720p',
+        videoAspectRatio: body.videoAspectRatio || '16:9',
+      });
+      return ok(res, { job }, 201);
+    }
+
+    // Multi-scene / promo path (MiniMax, Kling, etc.)
+    const job = await createPromoVideoJob({
+      userId: req.user.id,
+      prompt: body.prompt,
+      inputImageUrl,
+      durationSec: body.durationSec || 10,
+      videoSource: body.videoSource || (inputImageUrl ? 'image_to_video' : 'text_to_video'),
+      enableAudio: body.enableAudio !== false,
+      enableMusic: Boolean(body.enableMusic),
+      enableVoiceover: Boolean(body.enableVoiceover),
+      voiceLanguage: body.voiceLanguage || 'en',
+      voiceScript: body.voiceScript || '',
+      musicPrompt: body.musicPrompt || '',
+      clientRequestId: body.clientRequestId,
+    });
+    return ok(res, { job }, 201);
+  }
+
+  if (body.type === 'image' && !inputImageUrl) {
     throw new AppError('Provide inputImageUrl or upload a file', 400, 'VALIDATION_ERROR');
   }
 
@@ -72,6 +155,15 @@ async function create(req, res) {
 
 async function getOne(req, res) {
   const refresh = req.query.refresh === '1' || req.query.refresh === 'true';
+  try {
+    const promo = await getPromoJob(req.params.id, req.user.id);
+    if (promo.videoMode === 'promo') {
+      return ok(res, { job: promo });
+    }
+  } catch {
+    /* fall through */
+  }
+
   const job = refresh
     ? await refreshJobStatus(req.params.id, req.user.id)
     : await getJob(req.params.id, req.user.id);
@@ -90,22 +182,104 @@ async function usage(req, res) {
   return ok(res, { usage: summary });
 }
 
-/**
- * Public, non-sensitive provider metadata for the UI.
- * Never exposes API keys.
- */
 async function providerMeta(_req, res) {
-  const info = getProviderInfo(env.aiProvider);
+  const caps = await getPublicGenerationCapabilities();
+  const info = getProviderInfo();
   return ok(res, {
-    activeProvider: info.provider,
+    activeProvider: caps.videoProvider || info.provider,
+    imageProvider: caps.imageProvider,
+    videoProvider: caps.videoProvider,
     models: {
-      image: info.imageModel,
-      video: info.videoModel,
+      image: caps.imageModel,
+      video: caps.videoModel,
     },
-    // Hint only — does not reveal whether fal is authorized
+    paidAuthorized:
+      caps.videoProvider === 'fal'
+        ? runtime.falPaidAuthorized
+        : runtime.replicatePaidAuthorized,
+    paid: caps.paidAuthorized,
+    video: {
+      ...caps.video,
+      note:
+        caps.video?.engine === 'seedance'
+          ? 'Active video model capabilities from Admin catalog (Seedance: single request + native audio when enabled).'
+          : caps.video?.multiScenePromo
+            ? 'Active video model uses multi-scene stitching for longer durations when native length is limited.'
+            : 'Active video model capabilities from Admin catalog.',
+    },
+    image: caps.image,
+    promo: {
+      allowedDurations: ALLOWED_DURATIONS,
+      voiceLanguages: ['en', 'bn', 'hi'],
+      note: 'Multi-scene path when the active video model declares multiScenePromo.',
+    },
     supportedProviders: ['replicate', 'fal'],
-    note: 'Provider is selected via AI_PROVIDER on the server. Existing jobs keep their original provider.',
+    note: 'Providers/models are configured in Admin and applied immediately to new jobs. Existing jobs keep their original provider and model.',
   });
 }
 
-module.exports = { create, getOne, list, usage, providerMeta };
+async function estimatePromo(req, res) {
+  const body = estimateSchema.parse(req.body);
+  const caps = await getPublicGenerationCapabilities();
+  const videoModel = caps.videoModel;
+  const seedance = caps.video?.engine === 'seedance' || isSeedanceModel(videoModel);
+  const resolution = body.resolution || '720p';
+  const durationSec = body.durationSec;
+
+  if (seedance && body.videoMode !== 'promo') {
+    const estimatedCostUsd = estimateVideoCostUsd({
+      model: videoModel,
+      durationSec,
+      resolution,
+    });
+    return ok(res, {
+      estimate: {
+        engine: 'seedance',
+        durationSec,
+        resolution,
+        providerRequests: 1,
+        completedUserVideos: 1,
+        estimatedCostUsd,
+        usdPerSecond: SEEDANCE_USD_PER_SEC[resolution] || SEEDANCE_USD_PER_SEC['720p'],
+        enableAudio: body.enableAudio !== false,
+        breakdown: {
+          videoClips: 1,
+          nativeAudio: body.enableAudio !== false,
+          voiceover: false,
+          music: false,
+        },
+        note: 'Estimate from catalog pricing. Not actual billing.',
+      },
+      activeProvider: caps.videoProvider,
+      videoModel,
+      paidAuthorized: runtime.replicatePaidAuthorized,
+    });
+  }
+
+  const estimate = estimatePromoUsage({
+    durationSec,
+    enableVoiceover: Boolean(body.enableVoiceover),
+    enableMusic: Boolean(body.enableMusic),
+    unitVideoCost: estimateCostUsd(videoModel) || 0.5,
+  });
+  return ok(res, {
+    estimate: { ...estimate, engine: 'promo' },
+    activeProvider: caps.videoProvider,
+    videoModel,
+  });
+}
+
+async function retryPromo(req, res) {
+  const job = await retryFailedScenes(req.params.id, req.user.id);
+  return ok(res, { job });
+}
+
+module.exports = {
+  create,
+  getOne,
+  list,
+  usage,
+  providerMeta,
+  estimatePromo,
+  retryPromo,
+};

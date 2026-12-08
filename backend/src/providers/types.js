@@ -17,13 +17,19 @@ const { env } = require('../config/env');
  * @typedef {Object} GenerationInput
  * @property {string} prompt
  * @property {string} [inputImageUrl] Public URL of source product image (required for edit / i2v)
+ * @property {string} [lastFrameImageUrl]
  * @property {string} [aspectRatio]
+ * @property {string} [videoAspectRatio]
  * @property {string} [outputFormat]
  * @property {number} [safetyTolerance]
  * @property {boolean} [promptUpsampling]
  * @property {boolean} [promptOptimizer]
  * @property {string} [subjectReferenceUrl]
  * @property {number} [seed]
+ * @property {number} [durationSec] Seedance duration 4–30 (or -1)
+ * @property {number} [duration]
+ * @property {string} [resolution] Seedance: 480p | 720p | 4k
+ * @property {boolean} [generateAudio] Seedance native audio (dialogue / SFX / music)
  * @property {Record<string, unknown>} [extras]
  */
 
@@ -86,7 +92,7 @@ const NORMALIZED_STATUSES = Object.freeze([
 const PROVIDER_MODELS = Object.freeze({
   replicate: {
     image: 'black-forest-labs/flux-kontext-pro',
-    video: 'minimax/video-01',
+    video: 'bytedance/seedance-2.5',
   },
   fal: {
     image: 'fal-ai/nano-banana/edit',

@@ -9,20 +9,30 @@ Switch AI vendors by changing `AI_PROVIDER` — no application code changes, and
 | | Replicate (default) | fal.ai |
 |---|---|---|
 | **Image** | FLUX Kontext Pro | Nano Banana Edit |
-| **Video** | MiniMax Video-01 | Kling 2.5 Turbo Pro |
+| **Video** | ByteDance Seedance 2.5 | Kling 2.5 Turbo Pro |
 | **Env** | `AI_PROVIDER=replicate` | `AI_PROVIDER=fal` |
 | **Key** | `REPLICATE_API_TOKEN` (shared for image + video) | `FAL_KEY` |
 | **Model env** | `REPLICATE_IMAGE_MODEL` / `REPLICATE_VIDEO_MODEL` | `FAL_IMAGE_MODEL` / `FAL_VIDEO_MODEL` |
+| **Paid auth** | `REPLICATE_PAID_AUTHORIZED=true` | `FAL_PAID_AUTHORIZED=true` |
 
 Default Replicate models (overridable via env, no code changes):
 
 ```env
 REPLICATE_API_TOKEN=r8_...
 REPLICATE_IMAGE_MODEL=black-forest-labs/flux-kontext-pro
-REPLICATE_VIDEO_MODEL=minimax/video-01
+REPLICATE_VIDEO_MODEL=bytedance/seedance-2.5
+REPLICATE_PAID_AUTHORIZED=true
 ```
 
-Both image and video use the **same** Replicate token. Official model input schemas are validated before submit. Insufficient credits and API errors are surfaced to the client — never replaced with mock media, and never auto-switched to fal.ai.
+Both image and video use the **same** Replicate token. Official model input schemas are validated before submit. Insufficient credits and API errors are surfaced to the client — never replaced with mock media, and never auto-switched to fal.ai. Paid Replicate/fal usage requires explicit env authorization.
+
+### Seedance 2.5 video (4–30s, single request)
+
+Studio video generation uses **ByteDance Seedance 2.5** by default: one Replicate prediction for the full clip (including **29s**), image-to-video or text-to-video, resolution (`480p` / `720p` / `4k`), aspect ratio (official enums; `adaptive` for image-to-video), and an **Enable Audio** toggle mapped to `generate_audio` (native dialogue via quoted speech in the prompt, SFX, and background music). Estimated $/sec cost is shown before submit. Async polling, preview, download, history, and daily/global limits are unchanged. Set `REPLICATE_VIDEO_MODEL` to switch models without code changes.
+
+### Legacy multi-scene promo (non-Seedance)
+
+When the active video model is not Seedance (e.g. MiniMax or fal Kling), Studio uses the multi-scene FFmpeg path (durations 5/10/15/20/29, optional TTS/music). Successful scenes are preserved on credit failures with **Retry Failed Scenes Only**.
 
 Initial configuration uses **Replicate**. fal.ai can be activated without modifying code (see below).
 
@@ -38,7 +48,9 @@ Initial configuration uses **Replicate**. fal.ai can be activated without modify
 - API keys only on the backend
 - Generation limits to control spend
 - **Never** auto-switches to fal (paid) without `FAL_PAID_AUTHORIZED=true`
+- **Never** runs paid Replicate jobs without `REPLICATE_PAID_AUTHORIZED=true` (or Admin paid toggle)
 - **Never** returns hardcoded or fake AI results
+- Admin **Provider & Model Configuration** switches providers/models in the DB immediately (no restart); see [docs/PROVIDER_CONFIGURATION.md](docs/PROVIDER_CONFIGURATION.md)
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for diagrams and contracts.
 
@@ -135,7 +147,7 @@ Defaults (also seed `AppSettings`):
 | `MONTHLY_IMAGE_LIMIT` | 200 |
 | `MONTHLY_VIDEO_LIMIT` | 40 |
 | `MAX_CONCURRENT_JOBS_PER_USER` | 3 |
-| `USAGE_TIMEZONE` | `UTC` (e.g. `America/Chicago`) |
+| `USAGE_TIMEZONE` | `Asia/Kolkata` (midnight daily reset) |
 | `ADMIN_EMAILS` | comma-separated admins |
 
 Admins can change **daily image/video limits**, timezone, and replace the **Replicate API token** at runtime via `/admin` (or `PATCH /api/admin/settings`). Token values stay on the backend (responses are masked). Changing tokens or providers **never** deletes generation history or usage rows. Daily counters reset at midnight in `USAGE_TIMEZONE` by rolling the period key — past rows are retained. Provider rate limits (`PROVIDER_RATE_LIMIT`) and insufficient credits (`INSUFFICIENT_CREDITS`) are distinct from application limits (`APP_DAILY_LIMIT`). Free accounts are never auto-rotated.

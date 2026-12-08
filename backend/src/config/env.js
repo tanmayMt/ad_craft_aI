@@ -27,6 +27,13 @@ function resolveProvider() {
     );
   }
 
+  if (raw === 'replicate' && process.env.REPLICATE_PAID_AUTHORIZED !== 'true') {
+    console.warn(
+      '[env] REPLICATE_PAID_AUTHORIZED is not true. ' +
+        'Paid Replicate image/video jobs will be rejected until explicitly authorized.'
+    );
+  }
+
   return raw;
 }
 
@@ -43,7 +50,9 @@ const env = {
   // Shared token covers both models; identifiers are env-driven
   replicateImageModel:
     process.env.REPLICATE_IMAGE_MODEL || 'black-forest-labs/flux-kontext-pro',
-  replicateVideoModel: process.env.REPLICATE_VIDEO_MODEL || 'minimax/video-01',
+  replicateVideoModel: process.env.REPLICATE_VIDEO_MODEL || 'bytedance/seedance-2.5',
+  /** Explicit opt-in for paid Replicate usage (Seedance / FLUX). Never auto-enabled. */
+  replicatePaidAuthorized: process.env.REPLICATE_PAID_AUTHORIZED === 'true',
   falKey: process.env.FAL_KEY || '',
   falImageModel: process.env.FAL_IMAGE_MODEL || 'fal-ai/nano-banana/edit',
   falVideoModel:

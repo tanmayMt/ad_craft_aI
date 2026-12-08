@@ -44,7 +44,7 @@ describe('normalizeOutputs', () => {
 describe('PROVIDER_MODELS defaults', () => {
   it('defines required Replicate and fal models', () => {
     expect(PROVIDER_MODELS.replicate.image).toBe('black-forest-labs/flux-kontext-pro');
-    expect(PROVIDER_MODELS.replicate.video).toBe('minimax/video-01');
+    expect(PROVIDER_MODELS.replicate.video).toBe('bytedance/seedance-2.5');
     expect(PROVIDER_MODELS.fal.image).toContain('nano-banana/edit');
     expect(PROVIDER_MODELS.fal.video).toContain('kling-video/v2.5-turbo/pro');
   });

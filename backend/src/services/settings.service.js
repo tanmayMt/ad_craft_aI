@@ -11,6 +11,7 @@ const SETTINGS_ID = 'default';
 async function ensureSettings() {
   const existing = await prisma.appSettings.findUnique({ where: { id: SETTINGS_ID } });
   if (existing) {
+    // Prefer Asia/Kolkata if still on old UTC default from earlier installs and env says Kolkata
     applySettingsRow(existing);
     return existing;
   }
@@ -23,7 +24,12 @@ async function ensureSettings() {
       monthlyImageLimit: env.limits.monthlyImage,
       monthlyVideoLimit: env.limits.monthlyVideo,
       maxConcurrentPerUser: env.limits.maxConcurrentPerUser,
-      usageTimezone: process.env.USAGE_TIMEZONE || 'UTC',
+      globalDailyImageLimit: 500,
+      globalDailyVideoLimit: 100,
+      imageGenerationEnabled: true,
+      videoGenerationEnabled: true,
+      generationsPaused: false,
+      usageTimezone: process.env.USAGE_TIMEZONE || 'Asia/Kolkata',
       replicateApiToken: null,
     },
   });
@@ -39,58 +45,74 @@ async function getPublicSettings() {
     monthlyImageLimit: row.monthlyImageLimit,
     monthlyVideoLimit: row.monthlyVideoLimit,
     maxConcurrentPerUser: row.maxConcurrentPerUser,
+    globalDailyImageLimit: row.globalDailyImageLimit,
+    globalDailyVideoLimit: row.globalDailyVideoLimit,
+    imageGenerationEnabled: row.imageGenerationEnabled,
+    videoGenerationEnabled: row.videoGenerationEnabled,
+    generationsPaused: row.generationsPaused,
+    pauseReason: row.pauseReason,
+    creditAlert: {
+      active: Boolean(row.creditAlertActive),
+      message: row.creditAlertMessage || null,
+      at: row.creditAlertAt || null,
+      jobId: row.creditAlertJobId || null,
+    },
     usageTimezone: row.usageTimezone,
     replicateApiTokenMasked: maskSecret(runtime.replicateApiToken),
     replicateTokenSource: runtime.replicateTokenFromDb ? 'database' : 'environment',
-    // Explicit: we never auto-rotate tokens or free accounts
+    falApiKeyMasked: maskSecret(runtime.falApiKey),
+    falKeySource: runtime.falKeyFromDb ? 'database' : 'environment',
+    imageProvider: runtime.imageProvider,
+    videoProvider: runtime.videoProvider,
+    activeImageModelId: runtime.imageModelId,
+    activeVideoModelId: runtime.videoModelId,
+    replicatePaidAuthorized: runtime.replicatePaidAuthorized,
+    falPaidAuthorized: runtime.falPaidAuthorized,
+    activeProvider: runtime.videoProvider || env.aiProvider,
     autoRotateAccounts: false,
+    autoSwitchPaidProvider: false,
     updatedAt: row.updatedAt,
   };
 }
 
-/**
- * Admin update. Preserves all GenerationJob + UsageCounter records.
- * Token replacement only refreshes the in-memory Replicate client.
- */
+function intField(name, value, min, max) {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    throw new AppError(`${name} must be an integer ${min}–${max}`, 400, 'VALIDATION_ERROR');
+  }
+  return n;
+}
+
 async function updateSettings(patch, adminUserId) {
   await ensureSettings();
-
   const data = {};
-  if (patch.dailyImageLimit != null) {
-    const n = Number(patch.dailyImageLimit);
-    if (!Number.isInteger(n) || n < 0 || n > 100000) {
-      throw new AppError('dailyImageLimit must be an integer 0–100000', 400, 'VALIDATION_ERROR');
+
+  if (patch.dailyImageLimit != null) data.dailyImageLimit = intField('dailyImageLimit', patch.dailyImageLimit, 0, 100000);
+  if (patch.dailyVideoLimit != null) data.dailyVideoLimit = intField('dailyVideoLimit', patch.dailyVideoLimit, 0, 100000);
+  if (patch.monthlyImageLimit != null) data.monthlyImageLimit = intField('monthlyImageLimit', patch.monthlyImageLimit, 0, 1000000);
+  if (patch.monthlyVideoLimit != null) data.monthlyVideoLimit = intField('monthlyVideoLimit', patch.monthlyVideoLimit, 0, 1000000);
+  if (patch.maxConcurrentPerUser != null) data.maxConcurrentPerUser = intField('maxConcurrentPerUser', patch.maxConcurrentPerUser, 1, 100);
+  if (patch.globalDailyImageLimit != null) data.globalDailyImageLimit = intField('globalDailyImageLimit', patch.globalDailyImageLimit, 0, 1000000);
+  if (patch.globalDailyVideoLimit != null) data.globalDailyVideoLimit = intField('globalDailyVideoLimit', patch.globalDailyVideoLimit, 0, 1000000);
+
+  if (patch.imageGenerationEnabled != null) data.imageGenerationEnabled = Boolean(patch.imageGenerationEnabled);
+  if (patch.videoGenerationEnabled != null) data.videoGenerationEnabled = Boolean(patch.videoGenerationEnabled);
+  if (patch.generationsPaused != null) {
+    data.generationsPaused = Boolean(patch.generationsPaused);
+    if (!data.generationsPaused) {
+      data.pauseReason = null;
+      // Restoring access clears the admin credit alert
+      data.creditAlertActive = false;
+      data.creditAlertMessage = null;
+      data.creditAlertAt = null;
+      data.creditAlertJobId = null;
     }
-    data.dailyImageLimit = n;
   }
-  if (patch.dailyVideoLimit != null) {
-    const n = Number(patch.dailyVideoLimit);
-    if (!Number.isInteger(n) || n < 0 || n > 100000) {
-      throw new AppError('dailyVideoLimit must be an integer 0–100000', 400, 'VALIDATION_ERROR');
-    }
-    data.dailyVideoLimit = n;
+  if (patch.pauseReason !== undefined) data.pauseReason = patch.pauseReason;
+  if (patch.acknowledgeCreditAlert === true) {
+    data.creditAlertActive = false;
   }
-  if (patch.monthlyImageLimit != null) {
-    const n = Number(patch.monthlyImageLimit);
-    if (!Number.isInteger(n) || n < 0 || n > 1000000) {
-      throw new AppError('monthlyImageLimit must be an integer 0–1000000', 400, 'VALIDATION_ERROR');
-    }
-    data.monthlyImageLimit = n;
-  }
-  if (patch.monthlyVideoLimit != null) {
-    const n = Number(patch.monthlyVideoLimit);
-    if (!Number.isInteger(n) || n < 0 || n > 1000000) {
-      throw new AppError('monthlyVideoLimit must be an integer 0–1000000', 400, 'VALIDATION_ERROR');
-    }
-    data.monthlyVideoLimit = n;
-  }
-  if (patch.maxConcurrentPerUser != null) {
-    const n = Number(patch.maxConcurrentPerUser);
-    if (!Number.isInteger(n) || n < 1 || n > 100) {
-      throw new AppError('maxConcurrentPerUser must be an integer 1–100', 400, 'VALIDATION_ERROR');
-    }
-    data.maxConcurrentPerUser = n;
-  }
+
   if (patch.usageTimezone != null) {
     const tz = String(patch.usageTimezone).trim();
     try {
@@ -105,16 +127,11 @@ async function updateSettings(patch, adminUserId) {
   if (Object.prototype.hasOwnProperty.call(patch, 'replicateApiToken')) {
     const raw = patch.replicateApiToken;
     if (raw === null || raw === '') {
-      // Clear override → fall back to env token (never invents another account)
       data.replicateApiToken = null;
       tokenChanged = true;
     } else if (typeof raw === 'string' && raw.trim()) {
       if (raw.includes('•')) {
-        throw new AppError(
-          'Paste a full Replicate API token to replace it (masked values are not accepted).',
-          400,
-          'VALIDATION_ERROR'
-        );
+        throw new AppError('Paste a full Replicate API token (masked values rejected).', 400, 'VALIDATION_ERROR');
       }
       data.replicateApiToken = raw.trim();
       tokenChanged = true;
@@ -122,24 +139,75 @@ async function updateSettings(patch, adminUserId) {
   }
 
   data.updatedByUserId = adminUserId || null;
+  const updated = await prisma.appSettings.update({ where: { id: SETTINGS_ID }, data });
+  applySettingsRow(updated);
+  if (tokenChanged) clearProviderCache();
+  return getPublicSettings();
+}
 
+/**
+ * Pause all NEW generations and notify admins.
+ * Does not switch providers or enable paid usage.
+ * @param {string} reason
+ * @param {{ jobId?: string }} [meta]
+ */
+async function pauseForInsufficientCredits(reason, meta = {}) {
+  await ensureSettings();
+  const message =
+    reason ||
+    'Paused: provider reported insufficient credits / billing required. Free accounts are never auto-rotated.';
   const updated = await prisma.appSettings.update({
     where: { id: SETTINGS_ID },
-    data,
+    data: {
+      generationsPaused: true,
+      pauseReason: message,
+      creditAlertActive: true,
+      creditAlertMessage: message,
+      creditAlertAt: new Date(),
+      creditAlertJobId: meta.jobId || null,
+    },
   });
-
   applySettingsRow(updated);
+  console.warn(
+    '[admin-notify] Insufficient provider credits — generations paused.',
+    meta.jobId ? `job=${meta.jobId}` : '',
+    message
+  );
+  return updated;
+}
 
-  // Rebuild provider clients with the new token; do NOT touch jobs/history
-  if (tokenChanged) {
-    clearProviderCache();
+async function setUserDailyLimits(userId, { dailyImageLimitOverride, dailyVideoLimitOverride }) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new AppError('User not found', 404, 'NOT_FOUND');
+
+  const data = {};
+  if (dailyImageLimitOverride === null) data.dailyImageLimitOverride = null;
+  else if (dailyImageLimitOverride !== undefined) {
+    data.dailyImageLimitOverride = intField('dailyImageLimitOverride', dailyImageLimitOverride, 0, 100000);
+  }
+  if (dailyVideoLimitOverride === null) data.dailyVideoLimitOverride = null;
+  else if (dailyVideoLimitOverride !== undefined) {
+    data.dailyVideoLimitOverride = intField('dailyVideoLimitOverride', dailyVideoLimitOverride, 0, 100000);
   }
 
-  return getPublicSettings();
+  return prisma.user.update({
+    where: { id: userId },
+    data,
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      dailyImageLimitOverride: true,
+      dailyVideoLimitOverride: true,
+    },
+  });
 }
 
 module.exports = {
   ensureSettings,
   getPublicSettings,
   updateSettings,
+  pauseForInsufficientCredits,
+  setUserDailyLimits,
 };

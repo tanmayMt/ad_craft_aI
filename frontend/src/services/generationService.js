@@ -2,17 +2,56 @@ import api from './api';
 
 /**
  * Frontend stays provider-agnostic: it only talks to /generations.
- * Provider name/model come back on the job for display only.
  */
-export async function createGeneration({ type, prompt, file, inputImageUrl, clientRequestId }) {
+export async function createGeneration(payload) {
+  const {
+    type,
+    prompt,
+    file,
+    inputImageUrl,
+    clientRequestId,
+    videoMode,
+    durationSec,
+    videoSource,
+    enableAudio,
+    enableMusic,
+    enableVoiceover,
+    voiceLanguage,
+    voiceScript,
+    musicPrompt,
+    resolution,
+    videoAspectRatio,
+  } = payload;
+
   const form = new FormData();
   form.append('type', type);
   form.append('prompt', prompt);
   if (clientRequestId) form.append('clientRequestId', clientRequestId);
   if (inputImageUrl) form.append('inputImageUrl', inputImageUrl);
   if (file) form.append('image', file);
+  if (videoMode) form.append('videoMode', videoMode);
+  if (durationSec != null) form.append('durationSec', String(durationSec));
+  if (videoSource) form.append('videoSource', videoSource);
+  if (enableAudio != null) form.append('enableAudio', String(enableAudio));
+  if (enableMusic != null) form.append('enableMusic', String(enableMusic));
+  if (enableVoiceover != null) form.append('enableVoiceover', String(enableVoiceover));
+  if (voiceLanguage) form.append('voiceLanguage', voiceLanguage);
+  if (voiceScript) form.append('voiceScript', voiceScript);
+  if (musicPrompt) form.append('musicPrompt', musicPrompt);
+  if (resolution) form.append('resolution', resolution);
+  if (videoAspectRatio) form.append('videoAspectRatio', videoAspectRatio);
 
   const { data } = await api.post('/generations', form);
+  return data.data.job;
+}
+
+export async function estimatePromoVideo(body) {
+  const { data } = await api.post('/generations/promo/estimate', body);
+  return data.data;
+}
+
+export async function retryPromoScenes(id) {
+  const { data } = await api.post(`/generations/${id}/retry-scenes`);
   return data.data.job;
 }
 

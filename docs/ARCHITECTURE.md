@@ -19,7 +19,7 @@ Express controllers / services
     │  getProvider(job.provider) for EXISTING jobs
     ▼
 AiProviderAdapter interface
-    ├── ReplicateProvider  (FLUX Kontext Pro, MiniMax Video-01)
+    ├── ReplicateProvider  (FLUX Kontext Pro, Seedance 2.5)
     └── FalProvider        (Nano Banana Edit, Kling 2.5 Turbo Pro)
     ▼
 PostgreSQL GenerationJob (Prisma/Neon) + Cloudinary assets
@@ -49,8 +49,17 @@ Polling always loads `getProvider(job.provider)`, never the current `AI_PROVIDER
 - Max concurrent jobs per user
 - Rate limits on `/api/generations`
 - Idempotent `clientRequestId` to prevent duplicate submits
-- `FAL_PAID_AUTHORIZED=true` required before `AI_PROVIDER=fal`
+- Paid usage requires Admin toggle and/or `REPLICATE_PAID_AUTHORIZED` / `FAL_PAID_AUTHORIZED`
+- Insufficient credits pause new jobs and notify Admin — **manual** provider switch only
+
+## Provider & model configuration
+
+Admins manage routing in the dashboard (DB-backed). See [PROVIDER_CONFIGURATION.md](./PROVIDER_CONFIGURATION.md).
+
+- Image and video providers can differ
+- Catalog capabilities drive Studio options
+- Existing jobs remain sticky on stored `provider` + `model`
 
 ## Secrets
 
-All vendor keys (`REPLICATE_API_TOKEN`, `FAL_KEY`, Cloudinary) stay on the backend only.
+All vendor keys (`REPLICATE_API_TOKEN`, `FAL_KEY`, Cloudinary) stay on the backend only. Admin responses mask secrets.

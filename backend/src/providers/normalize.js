@@ -90,7 +90,7 @@ function normalizeOutputs(output, mediaType) {
   return assets;
 }
 
-function toPublicJob(job) {
+function toPublicJob(job, scenes = null) {
   return {
     id: String(job.id),
     type: job.type,
@@ -106,6 +106,37 @@ function toPublicJob(job) {
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
     completedAt: job.completedAt || null,
+    videoMode: job.videoMode || 'simple',
+    durationSec: job.durationSec ?? null,
+    videoSource: job.videoSource || null,
+    progress: job.progress || null,
+    audioOptions: job.audioOptions || null,
+    resolution: job.audioOptions?.resolution || null,
+    videoAspectRatio: job.audioOptions?.aspectRatio || null,
+    enableAudio:
+      job.audioOptions?.enableAudio != null
+        ? Boolean(job.audioOptions.enableAudio)
+        : job.audioOptions?.generateAudio != null
+          ? Boolean(job.audioOptions.generateAudio)
+          : null,
+    providerRequestCount: job.providerRequestCount ?? 0,
+    estimatedCostUsd: job.estimatedCostUsd ?? null,
+    scenes: scenes
+      ? scenes.map((s) => ({
+          index: s.index,
+          status: s.status,
+          prompt: s.prompt,
+          outputUrl: s.cloudinaryUrl || s.outputUrl || null,
+          error: s.error || null,
+          downloadable: Boolean(s.cloudinaryUrl || s.outputUrl) && s.status === 'succeeded',
+        }))
+      : undefined,
+    canRetryFailedScenes: Boolean(
+      job.videoMode === 'promo' &&
+        scenes &&
+        scenes.some((s) => s.status !== 'succeeded' || !(s.cloudinaryUrl || s.outputUrl)) &&
+        job.status === 'failed'
+    ),
   };
 }
 
