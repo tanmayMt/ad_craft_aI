@@ -1,0 +1,171 @@
+# AdCraft AI
+
+AI-Powered Product Image and Video Generation Platform with a **provider-agnostic** backend.
+
+Switch AI vendors by changing `AI_PROVIDER` — no application code changes, and no frontend or schema changes.
+
+## Providers
+
+| | Replicate (default) | fal.ai |
+|---|---|---|
+| **Image** | FLUX Kontext Pro | Nano Banana Edit |
+| **Video** | MiniMax Video-01 | Kling 2.5 Turbo Pro |
+| **Env** | `AI_PROVIDER=replicate` | `AI_PROVIDER=fal` |
+| **Key** | `REPLICATE_API_TOKEN` (shared for image + video) | `FAL_KEY` |
+| **Model env** | `REPLICATE_IMAGE_MODEL` / `REPLICATE_VIDEO_MODEL` | `FAL_IMAGE_MODEL` / `FAL_VIDEO_MODEL` |
+
+Default Replicate models (overridable via env, no code changes):
+
+```env
+REPLICATE_API_TOKEN=r8_...
+REPLICATE_IMAGE_MODEL=black-forest-labs/flux-kontext-pro
+REPLICATE_VIDEO_MODEL=minimax/video-01
+```
+
+Both image and video use the **same** Replicate token. Official model input schemas are validated before submit. Insufficient credits and API errors are surfaced to the client — never replaced with mock media, and never auto-switched to fal.ai.
+
+Initial configuration uses **Replicate**. fal.ai can be activated without modifying code (see below).
+
+## Architecture highlights
+
+- Separate adapters: `backend/src/providers/replicate.provider.js` and `fal.provider.js`
+- Shared interface: image / video submit, status, result
+- Normalized statuses & output URLs for the API and UI
+- PostgreSQL (Prisma / Neon) stores `provider`, `model`, `externalRequestId`, `status`, `outputUrls`, `cloudinaryUrls`
+- Existing jobs keep their **original** provider after switching (`job.provider` stickiness)
+- Cloudinary for durable media storage
+- Async generation + background/status polling, error handling, retry / idempotency protection
+- API keys only on the backend
+- Generation limits to control spend
+- **Never** auto-switches to fal (paid) without `FAL_PAID_AUTHORIZED=true`
+- **Never** returns hardcoded or fake AI results
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for diagrams and contracts.
+
+## Quick start
+
+### Prerequisites
+
+- Node.js 20+
+- PostgreSQL database (Neon recommended; same style as StockPulse)
+- Replicate API token (for default provider)
+- Cloudinary account (for uploads / durable outputs)
+
+### 1. Environment
+
+```bash
+cd C:\RoleAutomation\ad_craft_aI
+copy backend\.env.example backend\.env
+```
+
+Edit `backend/.env` with your Neon URLs (use an `adcraft` database):
+
+```env
+DATABASE_URL=postgresql://neondb_owner:...@...-pooler.../adcraft?sslmode=require
+DIRECT_URL=postgresql://neondb_owner:...@.../adcraft?sslmode=require
+AI_PROVIDER=replicate
+REPLICATE_API_TOKEN=r8_...
+CLOUDINARY_CLOUD_NAME=...
+CLOUDINARY_API_KEY=...
+CLOUDINARY_API_SECRET=...
+JWT_SECRET=replace-me
+```
+
+### 2. Install, migrate & run
+
+```bash
+npm install
+npm run prisma:migrate -w backend
+npm run dev
+```
+
+- Frontend: http://localhost:5173
+- API health: http://localhost:4000/api/health
+
+Register a user in the UI, upload a product image, and generate.
+
+### 3. Tests
+
+```bash
+npm test
+```
+
+## Switching providers (no code changes)
+
+### Stay on Replicate (default)
+
+```env
+AI_PROVIDER=replicate
+REPLICATE_API_TOKEN=your_token
+```
+
+Restart the backend.
+
+### Activate fal.ai (explicit authorization required)
+
+fal.ai is treated as a **paid** provider. The app will refuse to start with `AI_PROVIDER=fal` unless you authorize it:
+
+```env
+AI_PROVIDER=fal
+FAL_KEY=your_fal_key
+FAL_PAID_AUTHORIZED=true
+```
+
+Restart the backend. New jobs use fal models; **jobs already in MongoDB continue on their stored `provider`** (e.g. Replicate) when polled.
+
+### Switch back to Replicate
+
+```env
+AI_PROVIDER=replicate
+# You may leave FAL_* set; they are unused while replicate is active
+```
+
+Restart the backend.
+
+> There is no automatic fallback between providers. If the active provider fails, the job is marked `failed` — the system will not silently bill another vendor.
+
+## Generation limits
+
+Configured in `.env` (defaults shown):
+
+| Variable | Default |
+|---|---|
+| `DAILY_IMAGE_LIMIT` | 20 |
+| `DAILY_VIDEO_LIMIT` | 5 |
+| `MONTHLY_IMAGE_LIMIT` | 200 |
+| `MONTHLY_VIDEO_LIMIT` | 40 |
+| `MAX_CONCURRENT_JOBS_PER_USER` | 3 |
+
+Clients may also send `clientRequestId` to make create requests idempotent (retry protection).
+
+## API (provider-agnostic)
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/api/auth/register` | Create account |
+| `POST` | `/api/auth/login` | JWT |
+| `GET` | `/api/auth/me` | Current user |
+| `GET` | `/api/generations/provider` | Active provider + model names (no secrets) |
+| `GET` | `/api/generations/usage` | Limit counters |
+| `POST` | `/api/generations` | multipart: `type`, `prompt`, `image` (or `inputImageUrl`) |
+| `GET` | `/api/generations` | List jobs |
+| `GET` | `/api/generations/:id?refresh=1` | Fetch / poll status |
+
+Response jobs always include normalized `status`, `provider`, `model`, `externalRequestId`, and output URL fields regardless of vendor.
+
+## Project layout
+
+```
+ad_craft_aI/
+  backend/prisma/          # PostgreSQL schema (Neon)
+  backend/src/providers/   # adapters + factory + normalization
+  backend/src/services/    # generation, cloudinary, limits
+  frontend/                # React studio UI (provider-agnostic)
+  docs/ARCHITECTURE.md
+```
+
+## Security notes
+
+- Never put `REPLICATE_API_TOKEN`, `FAL_KEY`, or Cloudinary secrets in the frontend or commit them to git.
+- Set a strong `JWT_SECRET` outside local development.
+- Keep `FAL_PAID_AUTHORIZED=false` unless fal spend is explicitly approved.

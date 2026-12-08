@@ -1,0 +1,70 @@
+// AdCraft AI — PostgreSQL via Prisma (Neon)
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id             String          @id @default(cuid())
+  email          String          @unique
+  passwordHash   String
+  name           String          @default("")
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  generationJobs GenerationJob[]
+  usageCounters  UsageCounter[]
+
+  @@index([email])
+}
+
+/// Provider-agnostic generation job. `provider` is sticky for the job lifetime.
+model GenerationJob {
+  id                 String    @id @default(cuid())
+  userId             String
+  type               String // image | video
+  prompt             String
+  inputImageUrl      String?
+  provider           String // replicate | fal
+  model              String
+  externalRequestId  String?
+  status             String    @default("queued") // queued|processing|succeeded|failed|canceled
+  rawStatus          String?
+  outputUrls         String[]  @default([])
+  cloudinaryUrls     String[]  @default([])
+  cloudinaryPublicIds String[] @default([])
+  error              String?
+  retryCount         Int       @default(0)
+  lastPolledAt       DateTime?
+  pollAttempts       Int       @default(0)
+  completedAt        DateTime?
+  clientRequestId    String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientRequestId])
+  @@index([userId, createdAt])
+  @@index([externalRequestId])
+  @@index([status, updatedAt])
+  @@index([provider])
+}
+
+model UsageCounter {
+  id         String   @id @default(cuid())
+  userId     String
+  periodType String // daily | monthly
+  periodKey  String // YYYY-MM-DD or YYYY-MM
+  imageCount Int      @default(0)
+  videoCount Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, periodType, periodKey])
+  @@index([userId])
+}
