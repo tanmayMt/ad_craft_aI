@@ -7,7 +7,7 @@ const { prisma } = require('../config/db');
 
 function signToken(user) {
   return jwt.sign(
-    { sub: String(user.id), email: user.email },
+    { sub: String(user.id), email: user.email, role: user.role || 'user' },
     env.jwtSecret,
     { expiresIn: '7d' }
   );
@@ -31,7 +31,7 @@ async function requireAuth(req, _res, next) {
 
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, email: true, name: true, createdAt: true },
+      select: { id: true, email: true, name: true, role: true, createdAt: true },
     });
     if (!user) throw new AppError('User not found', 401, 'UNAUTHORIZED');
 
@@ -42,4 +42,11 @@ async function requireAuth(req, _res, next) {
   }
 }
 
-module.exports = { signToken, requireAuth };
+function requireAdmin(req, _res, next) {
+  if (!req.user || req.user.role !== 'admin') {
+    return next(new AppError('Admin access required', 403, 'FORBIDDEN'));
+  }
+  next();
+}
+
+module.exports = { signToken, requireAuth, requireAdmin };

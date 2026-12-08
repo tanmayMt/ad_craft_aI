@@ -2,19 +2,19 @@
 
 const Replicate = require('replicate');
 const { env } = require('../config/env');
+const { runtime } = require('../config/runtime');
 const { normalizeStatus, normalizeOutputs } = require('./normalize');
 const { validateReplicateModelInput } = require('./schemas/replicate.schemas');
 const { mapProviderError } = require('./errors');
 
 /**
  * Replicate adapter — one shared API token for image + video.
- * Models are read from env (REPLICATE_IMAGE_MODEL / REPLICATE_VIDEO_MODEL).
- *
- * Image: FLUX Kontext Pro
- * Video: MiniMax Video-01
+ * Token: AppSettings override (admin) → else REPLICATE_API_TOKEN env.
+ * Models: REPLICATE_IMAGE_MODEL / REPLICATE_VIDEO_MODEL.
+ * Never auto-rotates free accounts or invents tokens.
  */
 class ReplicateProvider {
-  constructor(apiToken = env.replicateApiToken) {
+  constructor(apiToken = runtime.replicateApiToken || env.replicateApiToken) {
     if (!apiToken) {
       throw new Error('REPLICATE_API_TOKEN is required for the Replicate provider');
     }

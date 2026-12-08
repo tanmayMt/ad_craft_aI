@@ -14,12 +14,31 @@ model User {
   email          String          @unique
   passwordHash   String
   name           String          @default("")
+  role           String          @default("user") // user | admin
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   generationJobs GenerationJob[]
   usageCounters  UsageCounter[]
 
   @@index([email])
+  @@index([role])
+}
+
+/// Singleton runtime config (id = "default"). Limits & token overrides live here.
+/// Changing token/provider never deletes GenerationJob or UsageCounter rows.
+model AppSettings {
+  id                   String   @id @default("default")
+  dailyImageLimit      Int      @default(20)
+  dailyVideoLimit      Int      @default(5)
+  monthlyImageLimit    Int      @default(200)
+  monthlyVideoLimit    Int      @default(40)
+  maxConcurrentPerUser Int      @default(3)
+  usageTimezone        String   @default("UTC")
+  /// Optional Replicate token override. Null/empty = use REPLICATE_API_TOKEN env.
+  /// Never exposed in full via API — admin responses are masked.
+  replicateApiToken    String?
+  updatedAt            DateTime @updatedAt
+  updatedByUserId      String?
 }
 
 /// Provider-agnostic generation job. `provider` is sticky for the job lifetime.

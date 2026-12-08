@@ -1,15 +1,19 @@
 'use strict';
 
 const { prisma } = require('../config/db');
-const { env } = require('../config/env');
+const { runtime } = require('../config/runtime');
 const { AppError } = require('../utils/AppError');
+const {
+  dailyKeyInTimezone,
+  monthlyKeyInTimezone,
+} = require('../utils/timezone');
 
 function dailyKey(date = new Date()) {
-  return date.toISOString().slice(0, 10);
+  return dailyKeyInTimezone(runtime.usageTimezone, date);
 }
 
 function monthlyKey(date = new Date()) {
-  return date.toISOString().slice(0, 7);
+  return monthlyKeyInTimezone(runtime.usageTimezone, date);
 }
 
 async function getOrCreateCounter(userId, periodType, periodKey) {
@@ -28,27 +32,37 @@ async function getOrCreateCounter(userId, periodType, periodKey) {
   });
 }
 
+/**
+ * Application-level limits (separate from provider rate limits / credits).
+ */
 async function assertWithinLimits(userId, type) {
-  const daily = await getOrCreateCounter(userId, 'daily', dailyKey());
-  const monthly = await getOrCreateCounter(userId, 'monthly', monthlyKey());
+  const dayKey = dailyKey();
+  const monthKey = monthlyKey();
+  const daily = await getOrCreateCounter(userId, 'daily', dayKey);
+  const monthly = await getOrCreateCounter(userId, 'monthly', monthKey);
 
-  const dailyLimit = type === 'image' ? env.limits.dailyImage : env.limits.dailyVideo;
-  const monthlyLimit = type === 'image' ? env.limits.monthlyImage : env.limits.monthlyVideo;
+  const dailyLimit =
+    type === 'image' ? runtime.dailyImageLimit : runtime.dailyVideoLimit;
+  const monthlyLimit =
+    type === 'image' ? runtime.monthlyImageLimit : runtime.monthlyVideoLimit;
   const dailyCount = type === 'image' ? daily.imageCount : daily.videoCount;
   const monthlyCount = type === 'image' ? monthly.imageCount : monthly.videoCount;
 
   if (dailyCount >= dailyLimit) {
     throw new AppError(
-      `Daily ${type} generation limit reached (${dailyLimit}). Try again tomorrow.`,
+      `Daily ${type} generation limit reached (${dailyCount}/${dailyLimit}). ` +
+        `Limits reset at midnight (${runtime.usageTimezone}). ` +
+        `This is an application limit — not a Replicate credit or rate-limit error.`,
       429,
-      'DAILY_LIMIT'
+      'APP_DAILY_LIMIT'
     );
   }
   if (monthlyCount >= monthlyLimit) {
     throw new AppError(
-      `Monthly ${type} generation limit reached (${monthlyLimit}).`,
+      `Monthly ${type} generation limit reached (${monthlyCount}/${monthlyLimit}). ` +
+        `This is an application limit — not a provider credit error.`,
       429,
-      'MONTHLY_LIMIT'
+      'APP_MONTHLY_LIMIT'
     );
   }
 
@@ -58,19 +72,19 @@ async function assertWithinLimits(userId, type) {
       status: { in: ['queued', 'processing'] },
     },
   });
-  if (active >= env.limits.maxConcurrentPerUser) {
+  if (active >= runtime.maxConcurrentPerUser) {
     throw new AppError(
-      `Too many active jobs (max ${env.limits.maxConcurrentPerUser}). Wait for one to finish.`,
+      `Too many active jobs (max ${runtime.maxConcurrentPerUser}). Wait for one to finish.`,
       429,
-      'CONCURRENT_LIMIT'
+      'APP_CONCURRENT_LIMIT'
     );
   }
 }
 
 async function incrementUsage(userId, type) {
   const field = type === 'image' ? 'imageCount' : 'videoCount';
-  const daily = dailyKey();
-  const monthly = monthlyKey();
+  const day = dailyKey();
+  const month = monthlyKey();
 
   await Promise.all([
     prisma.usageCounter.upsert({
@@ -78,13 +92,13 @@ async function incrementUsage(userId, type) {
         userId_periodType_periodKey: {
           userId,
           periodType: 'daily',
-          periodKey: daily,
+          periodKey: day,
         },
       },
       create: {
         userId,
         periodType: 'daily',
-        periodKey: daily,
+        periodKey: day,
         imageCount: type === 'image' ? 1 : 0,
         videoCount: type === 'video' ? 1 : 0,
       },
@@ -95,13 +109,13 @@ async function incrementUsage(userId, type) {
         userId_periodType_periodKey: {
           userId,
           periodType: 'monthly',
-          periodKey: monthly,
+          periodKey: month,
         },
       },
       create: {
         userId,
         periodType: 'monthly',
-        periodKey: monthly,
+        periodKey: month,
         imageCount: type === 'image' ? 1 : 0,
         videoCount: type === 'video' ? 1 : 0,
       },
@@ -111,22 +125,28 @@ async function incrementUsage(userId, type) {
 }
 
 async function getUsageSummary(userId) {
-  const daily = await getOrCreateCounter(userId, 'daily', dailyKey());
-  const monthly = await getOrCreateCounter(userId, 'monthly', monthlyKey());
+  const dayKey = dailyKey();
+  const monthKey = monthlyKey();
+  const daily = await getOrCreateCounter(userId, 'daily', dayKey);
+  const monthly = await getOrCreateCounter(userId, 'monthly', monthKey);
   return {
+    timezone: runtime.usageTimezone,
+    periodKey: dayKey,
     daily: {
       images: daily.imageCount,
       videos: daily.videoCount,
-      imageLimit: env.limits.dailyImage,
-      videoLimit: env.limits.dailyVideo,
+      imageLimit: runtime.dailyImageLimit,
+      videoLimit: runtime.dailyVideoLimit,
     },
     monthly: {
       images: monthly.imageCount,
       videos: monthly.videoCount,
-      imageLimit: env.limits.monthlyImage,
-      videoLimit: env.limits.monthlyVideo,
+      imageLimit: runtime.monthlyImageLimit,
+      videoLimit: runtime.monthlyVideoLimit,
     },
-    maxConcurrentJobs: env.limits.maxConcurrentPerUser,
+    maxConcurrentJobs: runtime.maxConcurrentPerUser,
+    note:
+      'Daily counters reset automatically at midnight in the configured timezone. Past usage rows are retained.',
   };
 }
 
@@ -134,4 +154,6 @@ module.exports = {
   assertWithinLimits,
   incrementUsage,
   getUsageSummary,
+  dailyKey,
+  monthlyKey,
 };

@@ -126,7 +126,7 @@ Restart the backend.
 
 ## Generation limits
 
-Configured in `.env` (defaults shown):
+Defaults (also seed `AppSettings`):
 
 | Variable | Default |
 |---|---|
@@ -135,6 +135,10 @@ Configured in `.env` (defaults shown):
 | `MONTHLY_IMAGE_LIMIT` | 200 |
 | `MONTHLY_VIDEO_LIMIT` | 40 |
 | `MAX_CONCURRENT_JOBS_PER_USER` | 3 |
+| `USAGE_TIMEZONE` | `UTC` (e.g. `America/Chicago`) |
+| `ADMIN_EMAILS` | comma-separated admins |
+
+Admins can change **daily image/video limits**, timezone, and replace the **Replicate API token** at runtime via `/admin` (or `PATCH /api/admin/settings`). Token values stay on the backend (responses are masked). Changing tokens or providers **never** deletes generation history or usage rows. Daily counters reset at midnight in `USAGE_TIMEZONE` by rolling the period key — past rows are retained. Provider rate limits (`PROVIDER_RATE_LIMIT`) and insufficient credits (`INSUFFICIENT_CREDITS`) are distinct from application limits (`APP_DAILY_LIMIT`). Free accounts are never auto-rotated.
 
 Clients may also send `clientRequestId` to make create requests idempotent (retry protection).
 

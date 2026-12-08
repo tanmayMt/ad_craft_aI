@@ -29,6 +29,16 @@ export default function AppLayout() {
             >
               History
             </NavLink>
+            {user?.role === 'admin' && (
+              <NavLink
+                to="/admin"
+                className={({ isActive }) =>
+                  isActive ? 'text-[var(--ink)]' : 'hover:text-[var(--ink)]'
+                }
+              >
+                Admin
+              </NavLink>
+            )}
             <span className="hidden sm:inline text-[var(--muted)]">{user?.email}</span>
             <button
               type="button"

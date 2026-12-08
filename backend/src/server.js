@@ -5,11 +5,14 @@ const { connectDb } = require('./config/db');
 const { configureCloudinary } = require('./config/cloudinary');
 const { createApp } = require('./app');
 const { startPoller } = require('./workers/poller');
+const { startDailyResetWatcher } = require('./workers/dailyReset');
+const { ensureSettings } = require('./services/settings.service');
 
 async function main() {
   validateStartup();
   configureCloudinary();
   await connectDb();
+  await ensureSettings();
 
   const app = createApp();
   app.listen(env.port, () => {
@@ -18,6 +21,7 @@ async function main() {
   });
 
   startPoller();
+  startDailyResetWatcher();
 }
 
 main().catch((err) => {

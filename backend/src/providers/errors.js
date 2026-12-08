@@ -35,7 +35,8 @@ function mapProviderError(err, providerName = 'provider') {
 
   if (insufficientCredit) {
     return new AppError(
-      `Insufficient ${providerName} credits. Add billing credit on the provider account and retry. No mock output was generated.`,
+      `Insufficient ${providerName} API credits. Top up billing on the provider account and retry. ` +
+        `This is not an application daily-limit error. No mock output was generated, and free accounts are never auto-rotated.`,
       402,
       'INSUFFICIENT_CREDITS'
     );
@@ -43,7 +44,7 @@ function mapProviderError(err, providerName = 'provider') {
 
   if (status === 401 || status === 403 || /unauthorized|invalid.*(token|api key)/i.test(rawMessage)) {
     return new AppError(
-      `${providerName} authentication failed. Check the API token on the backend.`,
+      `${providerName} authentication failed. An admin can replace the API token via backend settings. Tokens stay on the server only.`,
       401,
       'PROVIDER_AUTH'
     );
@@ -51,7 +52,8 @@ function mapProviderError(err, providerName = 'provider') {
 
   if (status === 429 || /rate limit/i.test(rawMessage)) {
     return new AppError(
-      `${providerName} rate limit reached. Wait a moment and try again.`,
+      `${providerName} rate limit reached (provider-side). Wait and retry. ` +
+        `This is separate from application daily image/video limits.`,
       429,
       'PROVIDER_RATE_LIMIT'
     );
