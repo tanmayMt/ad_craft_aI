@@ -3,7 +3,7 @@
 const { prisma } = require('../config/db');
 const { env } = require('../config/env');
 const { AppError } = require('../utils/AppError');
-const { getDefaultProviderForKind, getProvider } = require('../providers/factory');
+const { getDefaultProviderForKind, getProviderForJob } = require('../providers/factory');
 const { toPublicJob } = require('../providers/normalize');
 const { mapProviderError } = require('../providers/errors');
 const { isSeedanceModel } = require('../providers/schemas/replicate.schemas');
@@ -11,7 +11,8 @@ const { runtime } = require('../config/runtime');
 const { reserveQuota, commitQuota, releaseQuota } = require('./limits.service');
 const { estimateCostUsd, estimateVideoCostUsd } = require('../config/runtime');
 const { pauseForInsufficientCredits } = require('./settings.service');
-const { assertPaidAuthorized } = require('./paidAuth.service');
+const { assertGenerationAllowed } = require('./paidAuth.service');
+const { getActiveModel } = require('./providerConfig.service');
 const { uploadFromUrl } = require('./cloudinary.service');
 const { isCloudinaryConfigured } = require('../config/cloudinary');
 
@@ -43,9 +44,20 @@ async function createGenerationJob({
   }
 
   const provider = getDefaultProviderForKind(type);
-  assertPaidAuthorized(provider.name);
-
   const model = type === 'image' ? runtime.imageModelId : runtime.videoModelId;
+  let activeModelMeta = null;
+  try {
+    activeModelMeta = await getActiveModel(type);
+  } catch {
+    activeModelMeta = { modelId: model, pricing: { paid: true } };
+  }
+  await assertGenerationAllowed(provider.name, activeModelMeta);
+  try {
+    const { touchKeyLastUsed } = require('./apiKeys.service');
+    await touchKeyLastUsed(provider.name);
+  } catch {
+    /* ignore */
+  }
   const seedance = type === 'video' && isSeedanceModel(model);
 
   if (type === 'image' && !inputImageUrl) {
@@ -243,7 +255,7 @@ async function refreshJobStatus(jobId, userId) {
     return toPublicJob(job, job.scenes);
   }
 
-  const provider = getProvider(job.provider);
+  const provider = getProviderForJob(job);
   const context = { kind: job.type, model: job.model };
 
   const pollMeta = {

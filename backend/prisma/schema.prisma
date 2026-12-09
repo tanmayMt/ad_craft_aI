@@ -57,11 +57,44 @@ model AppSettings {
   videoProvider           String   @default("replicate")
   activeImageModelId      String?
   activeVideoModelId      String?
-  /// Paid usage flags (DB; never auto-enabled)
+  /// Per-provider last-selected models so switching Replicate↔fal never reuses foreign IDs.
+  /// Shape: { replicate: { imageModelId, videoModelId }, fal: { imageModelId, videoModelId } }
+  providerModelPrefs      Json?
+  /// Admin preference for paid usage (never auto-enabled). Effective = env safety AND this AND !freeOnlyMode.
   replicatePaidAuthorized Boolean  @default(false)
   falPaidAuthorized       Boolean  @default(false)
+  /// When true, all paid generation is blocked regardless of per-provider toggles.
+  freeOnlyMode            Boolean  @default(false)
   updatedAt               DateTime @updatedAt
   updatedByUserId         String?
+}
+
+/// Admin-managed API keys (multiple per provider). Secrets encrypted at rest (AES-256-GCM).
+/// Exactly one key per provider should be isActive for new jobs; never auto-rotated.
+model ProviderApiKey {
+  id              String    @id @default(cuid())
+  provider        String // replicate | fal
+  name            String
+  /// AES-256-GCM ciphertext — never returned to clients except after Admin re-auth reveal
+  encryptedKey    String
+  /// Last 4 characters for safe masking without decrypt
+  keyHint         String    @default("")
+  enabled         Boolean   @default(true)
+  isActive        Boolean   @default(false)
+  lastUsedAt      DateTime?
+  lastTestedAt    DateTime?
+  lastTestOk      Boolean?
+  lastTestMessage String?
+  /// Last balance/usage display string from official provider APIs (never invented)
+  lastBalanceDisplay String?
+  lastBalanceNote String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  createdByUserId String?
+
+  @@index([provider, isActive])
+  @@index([provider, enabled])
+  @@index([createdAt])
 }
 
 /// Admin-managed AI model catalog (verified + custom). Capabilities drive Studio options.

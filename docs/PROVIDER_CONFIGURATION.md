@@ -1,59 +1,94 @@
 # AI Provider & Model Configuration
 
-Admin-only workflow for switching Replicate / fal.ai and models **without** editing `.env`, changing code, or restarting the server.
+Admin Dashboard is the **single source of truth** for AI providers, models, paid authorization, Free Only Mode, API credentials, and generation limits. Changes persist in PostgreSQL and apply **immediately** to new jobs — no server restart and no `.env` edits.
+
+## Admin UI — AI Management Dashboard
+
+Open **Admin**. The page is organized into six tabs:
+
+| Tab | Purpose |
+|-----|---------|
+| **Overview** | Usage snapshot, estimated costs (not invoices), active image/video stacks, connection & credit status, quick actions |
+| **AI Providers** | Separate Image and Video cards; paid toggles; Free Only Mode; free/prepaid credit status |
+| **AI Models** | Searchable catalog; **+ Add New Model** wizard |
+| **API Keys** | Multiple named keys per provider — active selection, test, show/copy after re-auth, enable/disable |
+| **Usage & Limits** | Default user limits, global caps, overrides, emergency pause |
+| **Activity Logs** | Human-readable configuration audit (admin-only) |
+
+### Provider switching rules
+
+1. Image and video providers are configured independently.
+2. Model dropdowns only list models for the selected provider.
+3. Switching providers restores that provider’s last saved models (or verified defaults).
+4. Replicate model IDs are never applied to fal.ai (and vice versa).
+5. Enabling paid usage requires **explicit Admin confirmation**.
+6. Paid usage never auto-enables; free accounts never rotate.
+
+## Paid authorization (Admin only)
+
+| Rule | Behavior |
+|------|----------|
+| Source of truth | Admin `AppSettings` (`replicatePaidAuthorized`, `falPaidAuthorized`, `freeOnlyMode`) |
+| Effective paid | `!freeOnlyMode` **AND** Admin per-provider preference |
+| Free Only Mode | See below — not a wholesale provider block |
+| `.env` paid flags | **Not** used for runtime authorization (optional bootstrap seed on first settings create only) |
+| Confirmation | UI confirms before enabling paid usage |
+| Existing jobs | Sticky on `job.provider` + `job.model`; scenes preserved; failed scenes can be retried |
+
+## Free Only Mode
+
+When Free Only Mode is **on**:
+
+| Rule | Behavior |
+|------|----------|
+| Goal | Use free credits, trial credits, or free generation allowances without enabling paid authorization |
+| Provider selection | Admin may still switch Replicate ↔ fal.ai; normally-paid models stay selectable |
+| Allow generation | Verified free/trial credits, unpaid catalog models (`pricing.paid === false`), or **safe Free Only attempts** when the official API cannot expose free balances |
+| Replicate | Account API has **no** balance fields. Free Only **allows attempts**; if Replicate returns billing/insufficient-credit errors the job fails and paid usage is **not** enabled |
+| fal.ai | Billing API exposes **prepaid USD** (not free trial). Prepaid **> 0** → blocked in Free Only so prepaid is never spent. Empty/unknown prepaid → attempt allowed until fal rejects for billing |
+| Never charge intentionally | Free Only never flips paid flags or payment methods; prepaid on fal is blocked when detected |
+| Display | Show only API-backed status (or “Unavailable via API”). **Never invent balances** |
+| Scenes | Successful scenes stay preserved; failed scenes can be retried under the same Free Only rules |
+
+Turn Free Only Mode **off** and enable per-provider paid authorization (with confirmation) to use prepaid/paid generation.
 
 ## Goals
 
 - Configure image and video providers independently.
 - Select verified models (FLUX Kontext Pro, MiniMax Video-01, Seedance 2.5, Nano Banana Edit, Kling 2.5 Turbo Pro, …).
-- Add / edit / enable / disable / remove custom model entries (with validation).
+- Add / enable / disable / remove custom model entries with validation.
 - Test API connections before activation.
-- View pricing estimates, duration, audio, input types, and resolution from the catalog.
-- Enable or disable paid API usage explicitly.
 - Persist everything in PostgreSQL; apply immediately to **new** jobs.
-- Keep **existing** jobs sticky on `job.provider` + `job.model`.
-- Never auto-switch to a paid provider or rotate free accounts on credit failure.
-
-## Admin UI
-
-Open **Admin → AI Provider & Model Configuration**:
-
-1. Optionally **Test Replicate** / **Test fal.ai** (auth check only — no generation spend).
-2. Choose **image provider** and **video provider**.
-3. Choose **image model** and **video model** from enabled catalog rows.
-4. Toggle **Enable paid Replicate usage** / **Enable paid fal.ai usage** as required.
-5. Paste API secrets only when rotating keys (masked in responses; never sent to the frontend after save).
-6. Click **Save provider routing**.
-
-On insufficient credits, the credit alert remains. After topping up (or deciding to use another configured provider), the admin switches routing **manually**.
 
 ## API (admin auth required)
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `GET` | `/api/admin/providers` | Full dashboard: routing, models, connections, audit |
-| `PATCH` | `/api/admin/providers/routing` | Update providers, models, paid flags, secrets |
-| `POST` | `/api/admin/providers/:provider/test` | Connection test (`replicate` \| `fal`) |
-| `GET` | `/api/admin/models` | List catalog |
-| `PUT` | `/api/admin/models` | Upsert model |
-| `PATCH` | `/api/admin/models/:id/enabled` | Enable / disable |
-| `DELETE` | `/api/admin/models/:id` | Remove custom (not verified) models |
+| `GET` | `/api/admin/usage-dashboard` | Overview stats + routing |
+| `GET` | `/api/admin/providers` | Routing, models, connections, credentials masks, paid status, free credit status, audit |
+| `PATCH` | `/api/admin/providers/routing` | Update providers, models, paid flags, Free Only Mode |
+| `POST` | `/api/admin/providers/:provider/test` | Connection test |
+| `GET` / `POST` / `PATCH` / `DELETE` | `/api/admin/api-keys…` | Multi-key vault (preferred) |
+| `GET` / `PUT` / `DELETE` | `/api/admin/credentials…` | Legacy single-credential endpoints |
+| `GET` / `PUT` / `PATCH` / `DELETE` | `/api/admin/models…` | Catalog management |
 
 ## Data model
 
-- `AppSettings` — `imageProvider`, `videoProvider`, `activeImageModelId`, `activeVideoModelId`, `replicatePaidAuthorized`, `falPaidAuthorized`, `replicateApiToken`, `falApiKey`
-- `AiModelConfig` — catalog row with `capabilities` + `pricing` JSON
-- `ProviderConfigAudit` — append-only change history
-
-Verified models are seeded from `backend/src/providers/modelCatalog.js` (official docs). Capabilities are **not assumed**: MiniMax does not claim native 29s or audio; Seedance does for 4–30s + `generate_audio`.
+- `AppSettings` — routing, paid flags, Free Only Mode, encrypted credentials
+- `AppSettings.providerModelPrefs` — per-provider `{ imageModelId, videoModelId }`
+- `AiModelConfig` — catalog with capabilities + estimate-only pricing
+- `ProviderConfigAudit` — append-only history (no raw secrets)
 
 ## Runtime application
 
-1. `ensureProviderConfig()` on boot seeds the catalog and loads routing into `runtime`.
-2. `clearProviderCache()` after routing updates so the next `getDefaultProviderForKind()` uses new keys/models.
-3. Studio reads `/api/generations/provider` which exposes active model capabilities (durations, audio, resolutions, text-to-video, etc.).
-4. Job create stores `provider` + `model`; pollers always call `getProvider(job.provider)` with `context.model = job.model`.
+1. `ensureProviderConfig()` seeds catalog and loads Admin routing into `runtime` via `configResolver`.
+2. `clearProviderCache()` after saves so new jobs use updated keys/models/paid flags.
+3. Studio reads `/api/generations/provider` for active capabilities, Free Only Mode, and free credit status.
+4. Job create stores `provider` + `model`; pollers always use sticky job fields.
+5. `assertGenerationAllowed` gates every new job and scene retry (`freeCredits.service` when Free Only is on).
 
-## Env fallback
+## What `.env` is for
 
-`AI_PROVIDER`, `REPLICATE_*`, `FAL_*`, and `*_PAID_AUTHORIZED` remain valid bootstraps. Database values override them for new jobs after Admin save. Env is still used when DB fields are empty.
+Server infrastructure only: `PORT`, `DATABASE_URL`, `JWT_SECRET`, `CREDENTIALS_ENCRYPTION_KEY`, Cloudinary, optional bootstrap defaults (`AI_PROVIDER`, model IDs, API tokens when Admin has not saved overrides). **Not** for runtime paid authorization.
+
+See [CREDENTIALS.md](./CREDENTIALS.md).

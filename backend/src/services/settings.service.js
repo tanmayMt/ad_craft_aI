@@ -16,6 +16,8 @@ async function ensureSettings() {
     return existing;
   }
 
+  // First-time bootstrap only: copy env paid flags / providers into Admin row.
+  // Later Admin changes are authoritative and are never overwritten from .env.
   const created = await prisma.appSettings.create({
     data: {
       id: SETTINGS_ID,
@@ -31,6 +33,11 @@ async function ensureSettings() {
       generationsPaused: false,
       usageTimezone: process.env.USAGE_TIMEZONE || 'Asia/Kolkata',
       replicateApiToken: null,
+      falApiKey: null,
+      imageProvider: env.aiProvider || 'replicate',
+      videoProvider: env.aiProvider || 'replicate',
+      replicatePaidAuthorized: Boolean(env.replicatePaidAuthorized),
+      falPaidAuthorized: Boolean(env.falPaidAuthorized),
     },
   });
   applySettingsRow(created);
@@ -59,18 +66,33 @@ async function getPublicSettings() {
     },
     usageTimezone: row.usageTimezone,
     replicateApiTokenMasked: maskSecret(runtime.replicateApiToken),
-    replicateTokenSource: runtime.replicateTokenFromDb ? 'database' : 'environment',
+    replicateTokenSource: runtime.replicateTokenSource || 'none',
+    replicateTokenSourceLabel:
+      runtime.replicateTokenSource === 'admin'
+        ? 'Admin Configuration'
+        : runtime.replicateTokenSource === 'environment'
+          ? 'Environment Default'
+          : 'Not set',
     falApiKeyMasked: maskSecret(runtime.falApiKey),
-    falKeySource: runtime.falKeyFromDb ? 'database' : 'environment',
+    falKeySource: runtime.falKeySource || 'none',
+    falKeySourceLabel:
+      runtime.falKeySource === 'admin'
+        ? 'Admin Configuration'
+        : runtime.falKeySource === 'environment'
+          ? 'Environment Default'
+          : 'Not set',
     imageProvider: runtime.imageProvider,
     videoProvider: runtime.videoProvider,
     activeImageModelId: runtime.imageModelId,
     activeVideoModelId: runtime.videoModelId,
+    imageProviderSource: runtime.imageProviderSource,
+    videoProviderSource: runtime.videoProviderSource,
     replicatePaidAuthorized: runtime.replicatePaidAuthorized,
     falPaidAuthorized: runtime.falPaidAuthorized,
-    activeProvider: runtime.videoProvider || env.aiProvider,
+    activeProvider: runtime.videoProvider || runtime.imageProvider,
     autoRotateAccounts: false,
     autoSwitchPaidProvider: false,
+    configPriority: 'Admin Configuration overrides Environment Default',
     updatedAt: row.updatedAt,
   };
 }
@@ -123,25 +145,21 @@ async function updateSettings(patch, adminUserId) {
     data.usageTimezone = tz;
   }
 
-  let tokenChanged = false;
-  if (Object.prototype.hasOwnProperty.call(patch, 'replicateApiToken')) {
-    const raw = patch.replicateApiToken;
-    if (raw === null || raw === '') {
-      data.replicateApiToken = null;
-      tokenChanged = true;
-    } else if (typeof raw === 'string' && raw.trim()) {
-      if (raw.includes('•')) {
-        throw new AppError('Paste a full Replicate API token (masked values rejected).', 400, 'VALIDATION_ERROR');
-      }
-      data.replicateApiToken = raw.trim();
-      tokenChanged = true;
-    }
+  if (
+    Object.prototype.hasOwnProperty.call(patch, 'replicateApiToken') ||
+    Object.prototype.hasOwnProperty.call(patch, 'falApiKey')
+  ) {
+    throw new AppError(
+      'Use Admin → API Keys (credentials API) to update API credentials. Test before save; Admin overrides environment.',
+      400,
+      'USE_CREDENTIALS_API'
+    );
   }
 
   data.updatedByUserId = adminUserId || null;
   const updated = await prisma.appSettings.update({ where: { id: SETTINGS_ID }, data });
   applySettingsRow(updated);
-  if (tokenChanged) clearProviderCache();
+  clearProviderCache();
   return getPublicSettings();
 }
 

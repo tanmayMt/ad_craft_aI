@@ -74,7 +74,7 @@ const VERIFIED_MODELS = [
       note: 'Per ~6s clip estimate. Longer promos use multiple clips.',
     },
     notes:
-      'Native clip ≈6s. Does NOT natively support 29s or audio. Longer videos require multi-scene stitching.',
+      'Native clip ≈6s per request. Does NOT natively support 29s or audio. Longer promos stitch multiple ~6s clips (multi-scene), not one long single-request video.',
   },
   {
     provider: 'replicate',
@@ -132,7 +132,7 @@ const VERIFIED_MODELS = [
       estimatedUsdPerRun: 0.08,
       note: 'Estimate only — fal.ai is paid.',
     },
-    notes: 'Image edit. Requires FAL_PAID_AUTHORIZED / DB paid flag.',
+    notes: 'Image edit. Requires Admin paid fal authorization (and Free Only Mode off).',
   },
   {
     provider: 'fal',
@@ -162,7 +162,7 @@ const VERIFIED_MODELS = [
       note: 'Estimate only — fal.ai is paid. Not free.',
     },
     notes:
-      'Image-to-video. Does not claim free usage or native 29s/audio. Longer promos may stitch clips when enabled.',
+      'Image-to-video, native 5 or 10s per request. Does not claim free usage, native audio, or native 29s. Longer promos may stitch multiple clips when multi-scene is enabled.',
   },
 ];
 
@@ -250,9 +250,45 @@ function sanitizeCapabilities(provider, modelId, kind, capabilities = {}) {
   };
 }
 
+/** Official verified defaults used when a provider has no saved preference. */
+const DEFAULT_MODELS = Object.freeze({
+  replicate: {
+    image: 'black-forest-labs/flux-kontext-pro',
+    video: 'bytedance/seedance-2.5',
+  },
+  fal: {
+    image: 'fal-ai/nano-banana/edit',
+    video: 'fal-ai/kling-video/v2.5-turbo/pro/image-to-video',
+  },
+});
+
+function defaultModelId(provider, kind) {
+  const p = String(provider || '').toLowerCase();
+  const k = kind === 'video' ? 'video' : 'image';
+  return DEFAULT_MODELS[p]?.[k] || null;
+}
+
+/**
+ * True when modelId is acceptable for the given provider (format + catalog ownership).
+ */
+function modelBelongsToProvider(provider, modelId) {
+  if (!provider || !modelId) return false;
+  const fmt = validateModelIdFormat(provider, modelId);
+  if (!fmt.ok) return false;
+  const verified = findVerified(provider, modelId);
+  if (verified) return true;
+  // Custom IDs still must match provider format (never cross-vendor)
+  if (provider === 'replicate') return !String(modelId).startsWith('fal-ai/');
+  if (provider === 'fal') return String(modelId).startsWith('fal-ai/');
+  return false;
+}
+
 module.exports = {
   VERIFIED_MODELS,
+  DEFAULT_MODELS,
   findVerified,
   validateModelIdFormat,
   sanitizeCapabilities,
+  defaultModelId,
+  modelBelongsToProvider,
 };

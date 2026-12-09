@@ -13,7 +13,9 @@ const router = express.Router();
 router.get('/health', (_req, res) =>
   ok(res, {
     status: 'ok',
-    provider: env.aiProvider,
+    provider: runtime.imageProvider || env.aiProvider,
+    imageProvider: runtime.imageProvider,
+    videoProvider: runtime.videoProvider,
     usageTimezone: runtime.usageTimezone,
     time: new Date().toISOString(),
   })

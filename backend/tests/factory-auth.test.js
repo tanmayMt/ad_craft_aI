@@ -1,25 +1,25 @@
 'use strict';
 
 /**
- * Paid-provider gate is enforced in resolveProvider / validateStartup.
- * We test the pure guard by evaluating the same condition the env module uses.
+ * Paid-provider gate is Admin-controlled (Free Only + per-provider preference).
+ * Free Only blocks *paid* spend; free/trial use is gated separately via freeCredits.
  */
-describe('fal paid authorization policy', () => {
-  function canActivateFal({ aiProvider, falPaidAuthorized }) {
-    if (aiProvider !== 'fal') return true;
-    return falPaidAuthorized === true;
+describe('admin paid authorization policy', () => {
+  function canRunPaid({ freeOnlyMode, adminEnabled }) {
+    if (freeOnlyMode) return false;
+    return adminEnabled === true;
   }
 
-  it('blocks fal without explicit authorization', () => {
-    expect(canActivateFal({ aiProvider: 'fal', falPaidAuthorized: false })).toBe(false);
+  it('blocks paid spend when Free Only Mode is on', () => {
+    expect(canRunPaid({ freeOnlyMode: true, adminEnabled: true })).toBe(false);
   });
 
-  it('allows fal only when authorized', () => {
-    expect(canActivateFal({ aiProvider: 'fal', falPaidAuthorized: true })).toBe(true);
+  it('allows paid only when Admin enabled and Free Only off', () => {
+    expect(canRunPaid({ freeOnlyMode: false, adminEnabled: true })).toBe(true);
   });
 
-  it('allows replicate regardless of fal flag', () => {
-    expect(canActivateFal({ aiProvider: 'replicate', falPaidAuthorized: false })).toBe(true);
+  it('blocks paid when Admin preference is off', () => {
+    expect(canRunPaid({ freeOnlyMode: false, adminEnabled: false })).toBe(false);
   });
 });
 

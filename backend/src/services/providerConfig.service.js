@@ -10,8 +10,11 @@ const {
   findVerified,
   validateModelIdFormat,
   sanitizeCapabilities,
+  defaultModelId,
+  modelBelongsToProvider,
 } = require('../providers/modelCatalog');
 const { verifyReplicateAccount } = require('./replicateMonitor.service');
+const { getAllCreditStatuses } = require('./freeCredits.service');
 const { ensureSettings } = require('./settings.service');
 
 const SETTINGS_ID = 'default';
@@ -59,7 +62,8 @@ async function ensureProviderConfig() {
   const settings = await ensureSettings();
   await seedVerifiedModels();
 
-  // Initialize active models from env/runtime if unset
+  // Seed model IDs into Admin settings only when unset (env bootstrap → Admin).
+  // Never re-copy env paid flags into DB — that overwrote Admin "paid=false".
   const patch = {};
   if (!settings.activeImageModelId) {
     patch.activeImageModelId =
@@ -72,13 +76,6 @@ async function ensureProviderConfig() {
       (settings.videoProvider || 'replicate') === 'fal'
         ? env.falVideoModel
         : env.replicateVideoModel;
-  }
-  // Bootstrap paid flags from env once if still false
-  if (!settings.replicatePaidAuthorized && env.replicatePaidAuthorized) {
-    patch.replicatePaidAuthorized = true;
-  }
-  if (!settings.falPaidAuthorized && env.falPaidAuthorized) {
-    patch.falPaidAuthorized = true;
   }
 
   let row = settings;
@@ -171,31 +168,92 @@ async function getProviderDashboard() {
   });
 
   let replicateConnection = null;
+  let freeCredits = { replicate: null, fal: null };
   try {
-    replicateConnection = await verifyReplicateAccount();
+    const [repConn, credits] = await Promise.all([
+      verifyReplicateAccount(),
+      getAllCreditStatuses(),
+    ]);
+    replicateConnection = repConn;
+    freeCredits = credits;
   } catch (err) {
     replicateConnection = { connected: false, error: err.message };
+    try {
+      freeCredits = await getAllCreditStatuses();
+    } catch {
+      freeCredits = { replicate: null, fal: null };
+    }
+  }
+
+  const settingsRow = await prisma.appSettings.findUnique({ where: { id: SETTINGS_ID } });
+  const prefs = normalizePrefs(settingsRow?.providerModelPrefs);
+
+  let apiKeys = null;
+  try {
+    const { getApiKeysDashboard } = require('./apiKeys.service');
+    apiKeys = await getApiKeysDashboard();
+  } catch (err) {
+    apiKeys = { error: err.message, keys: { replicate: [], fal: [] } };
   }
 
   return {
+    apiKeys,
     routing: {
       imageProvider: runtime.imageProvider,
       videoProvider: runtime.videoProvider,
       imageModelId: runtime.imageModelId,
       videoModelId: runtime.videoModelId,
       envFallbackProvider: env.aiProvider,
+      providerModelPrefs: prefs,
+      defaults: {
+        replicate: {
+          image: defaultModelId('replicate', 'image'),
+          video: defaultModelId('replicate', 'video'),
+        },
+        fal: {
+          image: defaultModelId('fal', 'image'),
+          video: defaultModelId('fal', 'video'),
+        },
+      },
     },
-    paid: {
-      replicateAuthorized: runtime.replicatePaidAuthorized,
-      falAuthorized: runtime.falPaidAuthorized,
-      autoSwitchPaidProvider: false,
-      autoRotateAccounts: false,
+    paid: require('../config/configResolver').publicPaidStatus(),
+    effective: {
+      imageProvider: runtime.imageProvider,
+      videoProvider: runtime.videoProvider,
+      imageModelId: runtime.imageModelId,
+      videoModelId: runtime.videoModelId,
+      replicatePaidAuthorized: runtime.replicatePaidAuthorized,
+      falPaidAuthorized: runtime.falPaidAuthorized,
+      freeOnlyMode: runtime.freeOnlyMode,
+      appliedImmediately: true,
     },
     secrets: {
       replicateApiTokenMasked: maskSecret(runtime.replicateApiToken),
-      replicateTokenSource: runtime.replicateTokenFromDb ? 'database' : 'environment',
+      replicateTokenSource: runtime.replicateTokenSource || 'none',
+      replicateTokenSourceLabel:
+        runtime.replicateTokenSource === 'admin'
+          ? 'Admin Configuration'
+          : runtime.replicateTokenSource === 'environment'
+            ? 'Environment Default'
+            : 'Not set',
       falApiKeyMasked: maskSecret(runtime.falApiKey),
-      falKeySource: runtime.falKeyFromDb ? 'database' : 'environment',
+      falKeySource: runtime.falKeySource || 'none',
+      falKeySourceLabel:
+        runtime.falKeySource === 'admin'
+          ? 'Admin Configuration'
+          : runtime.falKeySource === 'environment'
+            ? 'Environment Default'
+            : 'Not set',
+      encryptedAtRest: runtime.replicateTokenSource === 'admin' || runtime.falKeySource === 'admin',
+      fullSecretsNeverReturned: true,
+      priority: 'Admin Configuration overrides Environment Default',
+      note: 'Manage credentials via API Keys. Active key never silently falls back to another key.',
+    },
+    configSources: {
+      imageProvider: runtime.imageProviderSource,
+      videoProvider: runtime.videoProviderSource,
+      imageModel: runtime.imageModelSource,
+      videoModel: runtime.videoModelSource,
     },
     creditAlert: {
       active: Boolean(settings.creditAlertActive),
@@ -224,17 +282,122 @@ async function getProviderDashboard() {
         billingUrl: 'https://fal.ai/dashboard/billing',
       },
     },
-    audit: audit.map((a) => ({
-      id: a.id,
-      action: a.action,
-      details: a.details,
-      adminUserId: a.adminUserId,
-      createdAt: a.createdAt,
-    })),
+    freeCredits: {
+      replicate: freeCredits.replicate,
+      fal: freeCredits.fal,
+      note:
+        'Balances shown only when returned by the provider API. Prepaid ≠ free trial. Fake balances are never invented.',
+    },
+    audit: await enrichAuditRows(audit),
   };
 }
 
+const AUDIT_LABELS = {
+  'routing.update': 'Updated AI provider routing',
+  'model.upsert': 'Saved a model in the catalog',
+  'model.enable': 'Enabled a model',
+  'model.disable': 'Disabled a model',
+  'model.remove': 'Removed a custom model',
+  'credentials.update': 'Updated API credentials',
+  'credentials.restore_env': 'Restored environment API credentials',
+  'credentials.remove_db': 'Removed database API credentials',
+  'credentials.test_failed': 'API credential test failed',
+  'api_key.create': 'Added an API key',
+  'api_key.update': 'Updated an API key',
+  'api_key.enable': 'Enabled an API key',
+  'api_key.disable': 'Disabled an API key',
+  'api_key.activate': 'Set active API key',
+  'api_key.delete': 'Deleted an API key',
+  'api_key.test_ok': 'API key connection test succeeded',
+  'api_key.test_failed': 'API key connection test failed',
+  'api_key.reveal': 'Revealed an API key after re-authentication',
+  'api_key.reveal_denied': 'API key reveal denied (wrong password)',
+};
+
+async function enrichAuditRows(audit) {
+  const adminIds = [...new Set(audit.map((a) => a.adminUserId).filter(Boolean))];
+  const admins = adminIds.length
+    ? await prisma.user.findMany({
+        where: { id: { in: adminIds } },
+        select: { id: true, email: true, name: true },
+      })
+    : [];
+  const adminMap = Object.fromEntries(admins.map((u) => [u.id, u]));
+
+  return audit.map((a) => {
+    const details = a.details && typeof a.details === 'object' ? a.details : {};
+    const applied = details.applied || details.patch || {};
+    const provider =
+      applied.imageProvider ||
+      applied.videoProvider ||
+      details.provider ||
+      (typeof details.provider === 'string' ? details.provider : null) ||
+      null;
+    const admin = a.adminUserId ? adminMap[a.adminUserId] : null;
+    return {
+      id: a.id,
+      action: a.action,
+      label: AUDIT_LABELS[a.action] || a.action.replace(/\./g, ' '),
+      status: details.error ? 'failed' : 'success',
+      provider: provider || null,
+      details: a.details,
+      adminUserId: a.adminUserId,
+      adminEmail: admin?.email || null,
+      adminName: admin?.name || null,
+      createdAt: a.createdAt,
+    };
+  });
+}
+
+function emptyPrefs() {
+  return {
+    replicate: { imageModelId: null, videoModelId: null },
+    fal: { imageModelId: null, videoModelId: null },
+  };
+}
+
+function normalizePrefs(raw) {
+  const base = emptyPrefs();
+  if (!raw || typeof raw !== 'object') return base;
+  for (const provider of ['replicate', 'fal']) {
+    const slot = raw[provider] || {};
+    base[provider] = {
+      imageModelId: slot.imageModelId || null,
+      videoModelId: slot.videoModelId || null,
+    };
+  }
+  return base;
+}
+
+/**
+ * Resolve a model for provider+kind: preferred ID if valid for that provider, else verified default.
+ */
+function resolveModelForProvider(provider, kind, preferredId) {
+  if (preferredId && modelBelongsToProvider(provider, preferredId)) {
+    const verified = findVerified(provider, preferredId);
+    if (!verified || verified.kind === kind) return preferredId;
+  }
+  const fallback = defaultModelId(provider, kind);
+  if (!fallback) {
+    throw new AppError(
+      `No default ${kind} model for provider ${provider}`,
+      500,
+      'NO_DEFAULT_MODEL'
+    );
+  }
+  return fallback;
+}
+
 async function assertModelActivatable(provider, modelId, kind) {
+  if (!modelBelongsToProvider(provider, modelId)) {
+    throw new AppError(
+      `Model "${modelId}" is not valid for provider "${provider}". ` +
+        `Never reuse Replicate model IDs on fal.ai (or vice versa).`,
+      400,
+      'MODEL_PROVIDER_MISMATCH'
+    );
+  }
+
   const fmt = validateModelIdFormat(provider, modelId);
   if (!fmt.ok) throw new AppError(fmt.error, 400, 'MODEL_ID_INVALID');
 
@@ -274,6 +437,13 @@ async function assertModelActivatable(provider, modelId, kind) {
       update: {},
     });
   }
+  if (row.provider !== provider) {
+    throw new AppError(
+      `Model "${modelId}" belongs to ${row.provider}, not ${provider}.`,
+      400,
+      'MODEL_PROVIDER_MISMATCH'
+    );
+  }
   if (row.kind !== kind) {
     throw new AppError(
       `Model "${modelId}" is kind=${row.kind}, expected ${kind}.`,
@@ -287,16 +457,13 @@ async function assertModelActivatable(provider, modelId, kind) {
 
   const pricing = row.pricing || {};
   if (pricing.paid !== false) {
-    if (provider === 'replicate' && !runtime.replicatePaidAuthorized) {
+    const { resolvePaidAuthorized } = require('../config/configResolver');
+    const paid = resolvePaidAuthorized(provider);
+    // Free Only Mode does not block selecting normally-paid models — generation
+    // is gated at request time against verified free/trial credits only.
+    if (!paid.freeOnlyMode && !paid.authorized) {
       throw new AppError(
-        'Paid Replicate usage is disabled. Enable it in Admin before activating this model.',
-        403,
-        'PAID_NOT_AUTHORIZED'
-      );
-    }
-    if (provider === 'fal' && !runtime.falPaidAuthorized) {
-      throw new AppError(
-        'Paid fal.ai usage is disabled. Enable it in Admin before activating this model.',
+        `Paid ${provider} usage is disabled. Enable it in Admin → AI Providers, or turn on Free Only Mode to use verified free/trial credits only.`,
         403,
         'PAID_NOT_AUTHORIZED'
       );
@@ -306,11 +473,27 @@ async function assertModelActivatable(provider, modelId, kind) {
 }
 
 /**
- * Update runtime routing / paid flags / secrets. Applies immediately (no restart).
- * Never auto-switches providers on credit failure — admin must call this manually.
+ * Update runtime routing / paid flags. Applies immediately (no restart).
+ * Maintains separate image/video model prefs per provider so switching
+ * Replicate ↔ fal never reuses the other vendor's model IDs.
  */
 async function updateRouting(patch, adminUserId) {
   await ensureProviderConfig();
+  const current = await prisma.appSettings.findUnique({ where: { id: SETTINGS_ID } });
+  const prefs = normalizePrefs(current?.providerModelPrefs);
+
+  // Snapshot current active models into the CURRENT providers' preference slots
+  const prevImageProvider = current?.imageProvider || runtime.imageProvider || 'replicate';
+  const prevVideoProvider = current?.videoProvider || runtime.videoProvider || 'replicate';
+  if (current?.activeImageModelId && modelBelongsToProvider(prevImageProvider, current.activeImageModelId)) {
+    prefs[prevImageProvider] = prefs[prevImageProvider] || {};
+    prefs[prevImageProvider].imageModelId = current.activeImageModelId;
+  }
+  if (current?.activeVideoModelId && modelBelongsToProvider(prevVideoProvider, current.activeVideoModelId)) {
+    prefs[prevVideoProvider] = prefs[prevVideoProvider] || {};
+    prefs[prevVideoProvider].videoModelId = current.activeVideoModelId;
+  }
+
   const data = {};
 
   if (patch.imageProvider != null) {
@@ -328,42 +511,80 @@ async function updateRouting(patch, adminUserId) {
     data.videoProvider = p;
   }
 
-  if (patch.activeImageModelId != null) {
-    const provider = data.imageProvider || runtime.imageProvider;
-    await assertModelActivatable(provider, patch.activeImageModelId, 'image');
-    data.activeImageModelId = patch.activeImageModelId;
-  }
-  if (patch.activeVideoModelId != null) {
-    const provider = data.videoProvider || runtime.videoProvider;
-    await assertModelActivatable(provider, patch.activeVideoModelId, 'video');
-    data.activeVideoModelId = patch.activeVideoModelId;
-  }
+  const nextImageProvider = data.imageProvider || prevImageProvider;
+  const nextVideoProvider = data.videoProvider || prevVideoProvider;
 
+  // Resolve image model: request → prefs for that provider → verified default
+  let imageModelId =
+    patch.activeImageModelId != null ? String(patch.activeImageModelId).trim() : null;
+  if (!imageModelId || !modelBelongsToProvider(nextImageProvider, imageModelId)) {
+    imageModelId = resolveModelForProvider(
+      nextImageProvider,
+      'image',
+      prefs[nextImageProvider]?.imageModelId
+    );
+  }
+  await assertModelActivatable(nextImageProvider, imageModelId, 'image');
+  data.activeImageModelId = imageModelId;
+  prefs[nextImageProvider] = prefs[nextImageProvider] || {};
+  prefs[nextImageProvider].imageModelId = imageModelId;
+
+  // Resolve video model independently
+  let videoModelId =
+    patch.activeVideoModelId != null ? String(patch.activeVideoModelId).trim() : null;
+  if (!videoModelId || !modelBelongsToProvider(nextVideoProvider, videoModelId)) {
+    videoModelId = resolveModelForProvider(
+      nextVideoProvider,
+      'video',
+      prefs[nextVideoProvider]?.videoModelId
+    );
+  }
+  await assertModelActivatable(nextVideoProvider, videoModelId, 'video');
+  data.activeVideoModelId = videoModelId;
+  prefs[nextVideoProvider] = prefs[nextVideoProvider] || {};
+  prefs[nextVideoProvider].videoModelId = videoModelId;
+
+  data.providerModelPrefs = prefs;
+
+  // Paid flags: Admin Dashboard is the sole runtime authority (not .env).
   if (typeof patch.replicatePaidAuthorized === 'boolean') {
-    data.replicatePaidAuthorized = patch.replicatePaidAuthorized;
+    data.replicatePaidAuthorized = Boolean(patch.replicatePaidAuthorized);
   }
   if (typeof patch.falPaidAuthorized === 'boolean') {
-    data.falPaidAuthorized = patch.falPaidAuthorized;
+    data.falPaidAuthorized = Boolean(patch.falPaidAuthorized);
+  }
+  if (typeof patch.freeOnlyMode === 'boolean') {
+    data.freeOnlyMode = Boolean(patch.freeOnlyMode);
   }
 
-  if (Object.prototype.hasOwnProperty.call(patch, 'replicateApiToken')) {
-    const raw = patch.replicateApiToken;
-    if (raw === null || raw === '') data.replicateApiToken = null;
-    else if (typeof raw === 'string' && raw.trim()) {
-      if (raw.includes('•')) {
-        throw new AppError('Paste a full Replicate API token (masked values rejected).', 400, 'VALIDATION_ERROR');
-      }
-      data.replicateApiToken = raw.trim();
+  if (
+    Object.prototype.hasOwnProperty.call(patch, 'replicateApiToken') ||
+    Object.prototype.hasOwnProperty.call(patch, 'falApiKey')
+  ) {
+    throw new AppError(
+      'Use the Credentials endpoints to update API keys (test before save, AES-256-GCM at rest).',
+      400,
+      'USE_CREDENTIALS_API'
+    );
+  }
+
+  // Soft credential presence check (does not auto-enable paid usage)
+  if (nextImageProvider === 'fal' || nextVideoProvider === 'fal') {
+    if (!runtime.falApiKey) {
+      throw new AppError(
+        'fal.ai is selected but no fal API key is configured. Add/test a key before activating fal.',
+        400,
+        'CREDENTIAL_REQUIRED'
+      );
     }
   }
-  if (Object.prototype.hasOwnProperty.call(patch, 'falApiKey')) {
-    const raw = patch.falApiKey;
-    if (raw === null || raw === '') data.falApiKey = null;
-    else if (typeof raw === 'string' && raw.trim()) {
-      if (raw.includes('•')) {
-        throw new AppError('Paste a full fal API key (masked values rejected).', 400, 'VALIDATION_ERROR');
-      }
-      data.falApiKey = raw.trim();
+  if (nextImageProvider === 'replicate' || nextVideoProvider === 'replicate') {
+    if (!runtime.replicateApiToken) {
+      throw new AppError(
+        'Replicate is selected but no Replicate API token is configured. Add/test a token before activating.',
+        400,
+        'CREDENTIAL_REQUIRED'
+      );
     }
   }
 
@@ -377,17 +598,23 @@ async function updateRouting(patch, adminUserId) {
 
   await writeAudit(adminUserId, 'routing.update', {
     patch: {
-      ...patch,
-      replicateApiToken: patch.replicateApiToken ? '[redacted]' : undefined,
-      falApiKey: patch.falApiKey ? '[redacted]' : undefined,
+      imageProvider: patch.imageProvider,
+      videoProvider: patch.videoProvider,
+      // requested models may have been replaced with provider-safe IDs
+      requestedImageModelId: patch.activeImageModelId || null,
+      requestedVideoModelId: patch.activeVideoModelId || null,
     },
     applied: {
       imageProvider: updated.imageProvider,
       videoProvider: updated.videoProvider,
       activeImageModelId: updated.activeImageModelId,
       activeVideoModelId: updated.activeVideoModelId,
+      providerModelPrefs: prefs,
       replicatePaidAuthorized: updated.replicatePaidAuthorized,
       falPaidAuthorized: updated.falPaidAuthorized,
+      freeOnlyMode: updated.freeOnlyMode,
+      effectiveReplicatePaid: runtime.replicatePaidAuthorized,
+      effectiveFalPaid: runtime.falPaidAuthorized,
     },
   });
 
@@ -587,6 +814,15 @@ async function getPublicGenerationCapabilities() {
   const seedance = caps.engine === 'seedance';
   const multiScene = Boolean(caps.multiScenePromo) && !seedance;
 
+  let freeCredits = null;
+  if (runtime.freeOnlyMode) {
+    try {
+      freeCredits = await getAllCreditStatuses();
+    } catch {
+      freeCredits = null;
+    }
+  }
+
   return {
     imageProvider: runtime.imageProvider,
     videoProvider: runtime.videoProvider,
@@ -616,7 +852,10 @@ async function getPublicGenerationCapabilities() {
     paidAuthorized: {
       replicate: runtime.replicatePaidAuthorized,
       fal: runtime.falPaidAuthorized,
+      freeOnlyMode: runtime.freeOnlyMode,
     },
+    freeOnlyMode: runtime.freeOnlyMode,
+    freeCredits,
   };
 }
 

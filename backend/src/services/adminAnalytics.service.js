@@ -12,7 +12,7 @@ const {
 const { getPublicSettings } = require('./settings.service');
 
 async function getJobStats() {
-  const [byTypeStatus, byModel, byUser] = await Promise.all([
+  const [byTypeStatus, byModel, byUser, providerRequestAgg, videoSucceeded] = await Promise.all([
     prisma.generationJob.groupBy({
       by: ['type', 'status'],
       _count: { _all: true },
@@ -20,11 +20,17 @@ async function getJobStats() {
     prisma.generationJob.groupBy({
       by: ['model', 'type'],
       _count: { _all: true },
-      _sum: { estimatedCostUsd: true },
+      _sum: { estimatedCostUsd: true, providerRequestCount: true },
     }),
     prisma.generationJob.groupBy({
       by: ['userId', 'type', 'status'],
       _count: { _all: true },
+    }),
+    prisma.generationJob.aggregate({
+      _sum: { providerRequestCount: true },
+    }),
+    prisma.generationJob.count({
+      where: { type: 'video', status: 'succeeded' },
     }),
   ]);
 
@@ -82,11 +88,13 @@ async function getJobStats() {
     model: r.model,
     type: r.type,
     count: r._count._all,
+    providerRequests: r._sum.providerRequestCount || 0,
     estimatedCostUsd: r._sum.estimatedCostUsd || estimateCostUsd(r.model) * r._count._all || 0,
     unitEstimateUsd: estimateCostUsd(r.model),
   }));
 
   const estimatedTotal = usageByModel.reduce((s, r) => s + (r.estimatedCostUsd || 0), 0);
+  const providerRequestTotal = providerRequestAgg?._sum?.providerRequestCount || 0;
 
   return {
     jobs: {
@@ -96,21 +104,32 @@ async function getJobStats() {
       pending,
       failed,
       byTypeStatus,
+      finalVideosSucceeded: videoSucceeded,
+      providerRequestsTotal: providerRequestTotal,
     },
     usageByUser,
     usageByModel,
     globalToday: {
       periodKey: dayKey,
       timezone: runtime.usageTimezone,
+      dateRangeLabel: `Today (${dayKey}) in ${runtime.usageTimezone}`,
       images: global?.imageCount || 0,
       videos: global?.videoCount || 0,
       imageLimit: runtime.globalDailyImageLimit,
       videoLimit: runtime.globalDailyVideoLimit,
+      imagesRemaining: Math.max(0, runtime.globalDailyImageLimit - (global?.imageCount || 0)),
+      videosRemaining: Math.max(0, runtime.globalDailyVideoLimit - (global?.videoCount || 0)),
     },
     estimatedCosts: {
-      note: 'Estimated from published list prices — NOT actual Replicate/fal billing.',
+      note: 'Estimated from catalog list prices — NOT actual provider billing invoices.',
+      isEstimateOnly: true,
       totalUsd: Number(estimatedTotal.toFixed(4)),
       byModel: usageByModel,
+    },
+    providerSpend: {
+      note: 'Final completed videos count toward user/video limits. Provider scene/API requests are tracked separately.',
+      finalVideosSucceeded: videoSucceeded,
+      providerRequestsTotal: providerRequestTotal,
     },
   };
 }
@@ -122,14 +141,27 @@ async function getDashboard() {
   const synced = await getSyncedPredictionStats();
 
   return {
-    activeProvider: env.aiProvider,
+    // Legacy single field kept for older clients — prefer routing.*
+    activeProvider: runtime.imageProvider || env.aiProvider,
+    routing: {
+      imageProvider: runtime.imageProvider || 'replicate',
+      videoProvider: runtime.videoProvider || 'replicate',
+      imageModelId: runtime.imageModelId || null,
+      videoModelId: runtime.videoModelId || null,
+    },
     settings,
     provider: {
-      name: 'replicate',
+      name: runtime.imageProvider || 'replicate',
       connection: account,
-      // fal never auto-activated
       falAutoSwitch: false,
-      billingUrl: 'https://replicate.com/account/billing',
+      billingUrl:
+        (runtime.imageProvider || 'replicate') === 'fal'
+          ? 'https://fal.ai/dashboard/billing'
+          : 'https://replicate.com/account/billing',
+      billingUrls: {
+        replicate: 'https://replicate.com/account/billing',
+        fal: 'https://fal.ai/dashboard/billing',
+      },
     },
     localStats: jobStats,
     replicateSyncedPredictions: synced,

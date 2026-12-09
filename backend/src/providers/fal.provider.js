@@ -1,42 +1,42 @@
 'use strict';
 
 const { fal } = require('@fal-ai/client');
-const { env } = require('../config/env');
-const { runtime } = require('../config/runtime');
+const {
+  resolveActiveCredential,
+  resolveRouting,
+  envModel,
+} = require('../config/configResolver');
 const { normalizeStatus, normalizeOutputs } = require('./normalize');
 const { mapProviderError } = require('./errors');
 
 /**
  * fal.ai adapter
- * Models from runtime (Admin DB) with env fallback.
- * Activated only with explicit paid authorization (never auto).
+ * Credentials/models via configResolver (Admin → env). Paid flag from Admin when set.
+ * Never auto-activates; never silently uses another key.
  */
 class FalProvider {
-  constructor(apiKey = runtime.falApiKey || env.falKey) {
-    if (!apiKey) {
-      throw new Error('FAL_KEY is required for the fal.ai provider');
+  constructor(apiKey) {
+    const key = apiKey || resolveActiveCredential('fal').token;
+    if (!key) {
+      throw new Error('fal.ai API key required (Admin Configuration or FAL_KEY env).');
     }
-    if (!runtime.falPaidAuthorized && !env.falPaidAuthorized) {
-      throw new Error(
-        'fal.ai is a paid provider. Enable paid fal usage in Admin (or FAL_PAID_AUTHORIZED=true) after explicit authorization.'
-      );
-    }
-
+    // Paid / Free Only gates run in assertGenerationAllowed before submit —
+    // constructor must not block adapter creation (Free Only may still allow verified free use).
     this.name = 'fal';
-    fal.config({ credentials: apiKey });
+    fal.config({ credentials: key });
     this.client = fal;
   }
 
   get imageModel() {
-    return runtime.imageProvider === 'fal'
-      ? runtime.imageModelId || env.falImageModel
-      : env.falImageModel;
+    const routing = resolveRouting('image');
+    if (routing.provider === 'fal') return routing.modelId;
+    return envModel('fal', 'image');
   }
 
   get videoModel() {
-    return runtime.videoProvider === 'fal'
-      ? runtime.videoModelId || env.falVideoModel
-      : env.falVideoModel;
+    const routing = resolveRouting('video');
+    if (routing.provider === 'fal') return routing.modelId;
+    return envModel('fal', 'video');
   }
 
   /**

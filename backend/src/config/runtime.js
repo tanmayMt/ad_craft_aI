@@ -1,7 +1,17 @@
 'use strict';
 
 const { env } = require('./env');
+const {
+  applyResolvedSettings,
+  resolved,
+  maskSecret,
+  isEncrypted,
+} = require('./configResolver');
 
+/**
+ * Mutable runtime mirror used by services.
+ * Always kept in sync with configResolver via applySettingsRow.
+ */
 const runtime = {
   dailyImageLimit: env.limits.dailyImage,
   dailyVideoLimit: env.limits.dailyVideo,
@@ -15,83 +25,89 @@ const runtime = {
   generationsPaused: false,
   pauseReason: null,
   usageTimezone: process.env.USAGE_TIMEZONE || 'Asia/Kolkata',
-  replicateApiToken: env.replicateApiToken || '',
+  replicateApiToken: resolved.replicateApiToken,
+  /** @deprecated use replicateTokenSource === 'admin' */
   replicateTokenFromDb: false,
-  falApiKey: env.falKey || '',
+  replicateTokenSource: resolved.replicateTokenSource,
+  falApiKey: resolved.falApiKey,
   falKeyFromDb: false,
-  // Runtime routing (DB overrides env for NEW jobs)
-  imageProvider: env.aiProvider || 'replicate',
-  videoProvider: env.aiProvider || 'replicate',
-  imageModelId: env.replicateImageModel,
-  videoModelId: env.replicateVideoModel,
-  replicatePaidAuthorized: env.replicatePaidAuthorized,
-  falPaidAuthorized: env.falPaidAuthorized,
+  falKeySource: resolved.falKeySource,
+  imageProvider: resolved.imageProvider,
+  videoProvider: resolved.videoProvider,
+  imageProviderSource: resolved.imageProviderSource,
+  videoProviderSource: resolved.videoProviderSource,
+  imageModelId: resolved.imageModelId,
+  videoModelId: resolved.videoModelId,
+  imageModelSource: resolved.imageModelSource,
+  videoModelSource: resolved.videoModelSource,
+  replicatePaidAuthorized: resolved.replicatePaidAuthorized,
+  falPaidAuthorized: resolved.falPaidAuthorized,
+  replicateAdminEnabled: resolved.replicateAdminEnabled,
+  falAdminEnabled: resolved.falAdminEnabled,
+  freeOnlyMode: resolved.freeOnlyMode,
+  activeReplicateKeyId: resolved.activeReplicateKeyId,
+  activeFalKeyId: resolved.activeFalKeyId,
+  activeReplicateKeyName: resolved.activeReplicateKeyName,
+  activeFalKeyName: resolved.activeFalKeyName,
+  /** @type {Record<string, { previous?: string, current?: string, updatedAt?: Date }>} */
+  credentialEpoch: {},
 };
 
+function syncRuntimeFromResolved() {
+  runtime.replicateApiToken = resolved.replicateApiToken;
+  runtime.replicateTokenSource = resolved.replicateTokenSource;
+  runtime.replicateTokenFromDb = resolved.replicateTokenSource === 'admin';
+  runtime.falApiKey = resolved.falApiKey;
+  runtime.falKeySource = resolved.falKeySource;
+  runtime.falKeyFromDb = resolved.falKeySource === 'admin';
+  runtime.imageProvider = resolved.imageProvider;
+  runtime.videoProvider = resolved.videoProvider;
+  runtime.imageProviderSource = resolved.imageProviderSource;
+  runtime.videoProviderSource = resolved.videoProviderSource;
+  runtime.imageModelId = resolved.imageModelId;
+  runtime.videoModelId = resolved.videoModelId;
+  runtime.imageModelSource = resolved.imageModelSource;
+  runtime.videoModelSource = resolved.videoModelSource;
+  runtime.replicatePaidAuthorized = resolved.replicatePaidAuthorized;
+  runtime.falPaidAuthorized = resolved.falPaidAuthorized;
+  runtime.replicateAdminEnabled = resolved.replicateAdminEnabled;
+  runtime.falAdminEnabled = resolved.falAdminEnabled;
+  runtime.freeOnlyMode = resolved.freeOnlyMode;
+  runtime.activeReplicateKeyId = resolved.activeReplicateKeyId;
+  runtime.activeFalKeyId = resolved.activeFalKeyId;
+  runtime.activeReplicateKeyName = resolved.activeReplicateKeyName;
+  runtime.activeFalKeyName = resolved.activeFalKeyName;
+}
+
+/**
+ * Apply AppSettings row → centralized resolver → runtime mirror.
+ * Admin overrides beat .env. No silent credential fallback on decrypt failure.
+ */
 function applySettingsRow(row) {
-  if (!row) return runtime;
-  runtime.dailyImageLimit = row.dailyImageLimit;
-  runtime.dailyVideoLimit = row.dailyVideoLimit;
-  runtime.monthlyImageLimit = row.monthlyImageLimit;
-  runtime.monthlyVideoLimit = row.monthlyVideoLimit;
-  runtime.maxConcurrentPerUser = row.maxConcurrentPerUser;
-  runtime.globalDailyImageLimit = row.globalDailyImageLimit ?? runtime.globalDailyImageLimit;
-  runtime.globalDailyVideoLimit = row.globalDailyVideoLimit ?? runtime.globalDailyVideoLimit;
-  runtime.imageGenerationEnabled = row.imageGenerationEnabled !== false;
-  runtime.videoGenerationEnabled = row.videoGenerationEnabled !== false;
-  runtime.generationsPaused = Boolean(row.generationsPaused);
-  runtime.pauseReason = row.pauseReason || null;
-  runtime.usageTimezone = row.usageTimezone || runtime.usageTimezone;
-
-  if (row.replicateApiToken && row.replicateApiToken.trim()) {
-    runtime.replicateApiToken = row.replicateApiToken.trim();
-    runtime.replicateTokenFromDb = true;
-  } else {
-    runtime.replicateApiToken = env.replicateApiToken || '';
-    runtime.replicateTokenFromDb = false;
+  if (row) {
+    runtime.dailyImageLimit = row.dailyImageLimit;
+    runtime.dailyVideoLimit = row.dailyVideoLimit;
+    runtime.monthlyImageLimit = row.monthlyImageLimit;
+    runtime.monthlyVideoLimit = row.monthlyVideoLimit;
+    runtime.maxConcurrentPerUser = row.maxConcurrentPerUser;
+    runtime.globalDailyImageLimit = row.globalDailyImageLimit ?? runtime.globalDailyImageLimit;
+    runtime.globalDailyVideoLimit = row.globalDailyVideoLimit ?? runtime.globalDailyVideoLimit;
+    runtime.imageGenerationEnabled = row.imageGenerationEnabled !== false;
+    runtime.videoGenerationEnabled = row.videoGenerationEnabled !== false;
+    runtime.generationsPaused = Boolean(row.generationsPaused);
+    runtime.pauseReason = row.pauseReason || null;
+    runtime.usageTimezone = row.usageTimezone || runtime.usageTimezone;
   }
 
-  if (row.falApiKey && String(row.falApiKey).trim()) {
-    runtime.falApiKey = String(row.falApiKey).trim();
-    runtime.falKeyFromDb = true;
-  } else {
-    runtime.falApiKey = env.falKey || '';
-    runtime.falKeyFromDb = false;
-  }
-
-  if (row.imageProvider) runtime.imageProvider = String(row.imageProvider).toLowerCase();
-  if (row.videoProvider) runtime.videoProvider = String(row.videoProvider).toLowerCase();
-  if (row.activeImageModelId) runtime.imageModelId = row.activeImageModelId;
-  else {
-    runtime.imageModelId =
-      runtime.imageProvider === 'fal' ? env.falImageModel : env.replicateImageModel;
-  }
-  if (row.activeVideoModelId) runtime.videoModelId = row.activeVideoModelId;
-  else {
-    runtime.videoModelId =
-      runtime.videoProvider === 'fal' ? env.falVideoModel : env.replicateVideoModel;
-  }
-
-  // DB paid flags override env when present on row (schema defaults false)
-  if (typeof row.replicatePaidAuthorized === 'boolean') {
-    runtime.replicatePaidAuthorized =
-      row.replicatePaidAuthorized || env.replicatePaidAuthorized;
-  }
-  if (typeof row.falPaidAuthorized === 'boolean') {
-    runtime.falPaidAuthorized = row.falPaidAuthorized || env.falPaidAuthorized;
-  }
-
+  applyResolvedSettings(row);
+  syncRuntimeFromResolved();
   return runtime;
 }
 
-function maskSecret(value) {
-  if (!value) return null;
-  const s = String(value);
-  if (s.length <= 4) return '••••';
-  return `••••${s.slice(-4)}`;
-}
+// Initialize from env before DB loads
+applyResolvedSettings(null);
+syncRuntimeFromResolved();
 
-/** Documented list prices for estimates only — not actual billing. */
 const ESTIMATED_USD = {
   'black-forest-labs/flux-kontext-pro': 0.04,
   'minimax/video-01': 0.5,
@@ -132,10 +148,12 @@ function estimateVideoCostUsd({ model, durationSec, resolution = '720p' }) {
 module.exports = {
   runtime,
   applySettingsRow,
+  syncRuntimeFromResolved,
   maskSecret,
   estimateCostUsd,
   estimateSeedanceCostUsd,
   estimateVideoCostUsd,
   ESTIMATED_USD,
   SEEDANCE_USD_PER_SEC,
+  isEncrypted,
 };

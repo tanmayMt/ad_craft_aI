@@ -1,8 +1,7 @@
 'use strict';
 
 const Replicate = require('replicate');
-const { runtime } = require('../config/runtime');
-const { env } = require('../config/env');
+const { resolveActiveCredential } = require('../config/configResolver');
 const { AppError } = require('../utils/AppError');
 const { mapProviderError } = require('../providers/errors');
 const { extractUrl } = require('../providers/normalize');
@@ -23,7 +22,8 @@ const VOICE_IDS = {
 };
 
 function client() {
-  const token = runtime.replicateApiToken || env.replicateApiToken;
+  // Centralized resolver — Admin credential wins; no silent alternate key.
+  const { token } = resolveActiveCredential('replicate');
   if (!token) {
     throw new AppError('Replicate token required for TTS/music', 503, 'PROVIDER_AUTH');
   }

@@ -1,8 +1,11 @@
 'use strict';
 
 const Replicate = require('replicate');
-const { env } = require('../config/env');
-const { runtime } = require('../config/runtime');
+const {
+  resolveActiveCredential,
+  resolveRouting,
+  envModel,
+} = require('../config/configResolver');
 const { normalizeStatus, normalizeOutputs } = require('./normalize');
 const {
   validateReplicateModelInput,
@@ -12,30 +15,31 @@ const { mapProviderError } = require('./errors');
 
 /**
  * Replicate adapter — one shared API token for image + video.
- * Token: AppSettings override (admin) → else REPLICATE_API_TOKEN env.
- * Models: REPLICATE_IMAGE_MODEL / REPLICATE_VIDEO_MODEL (default Seedance 2.5).
- * Never auto-rotates free accounts or invents tokens / mock outputs.
+ * Token/models: centralized configResolver (Admin → env). Never silent key fallback.
  */
 class ReplicateProvider {
-  constructor(apiToken = runtime.replicateApiToken || env.replicateApiToken) {
-    if (!apiToken) {
-      throw new Error('REPLICATE_API_TOKEN is required for the Replicate provider');
+  constructor(apiToken) {
+    const token = apiToken || resolveActiveCredential('replicate').token;
+    if (!token) {
+      throw new Error(
+        'Replicate API token required (Admin Configuration or REPLICATE_API_TOKEN env).'
+      );
     }
     this.name = 'replicate';
-    this.client = new Replicate({ auth: apiToken });
+    this.client = new Replicate({ auth: token });
   }
 
-  /** Runtime DB/env model ids — refreshed on every call after admin switches. */
+  /** Resolved model ids — refreshed after Admin save without restart. */
   get imageModel() {
-    return runtime.imageProvider === 'replicate'
-      ? runtime.imageModelId || env.replicateImageModel
-      : env.replicateImageModel;
+    const routing = resolveRouting('image');
+    if (routing.provider === 'replicate') return routing.modelId;
+    return envModel('replicate', 'image');
   }
 
   get videoModel() {
-    return runtime.videoProvider === 'replicate'
-      ? runtime.videoModelId || env.replicateVideoModel
-      : env.replicateVideoModel;
+    const routing = resolveRouting('video');
+    if (routing.provider === 'replicate') return routing.modelId;
+    return envModel('replicate', 'video');
   }
 
   /**

@@ -1,0 +1,166 @@
+Redesign the existing Admin AI Usage & Limits page into a professional, modern, intuitive and user-friendly AI Management Dashboard.
+
+The current page is overcrowded, confusing and difficult for non-technical administrators to understand.
+
+### 1. Organize the dashboard into six tabs
+
+- Overview
+- AI Providers
+- AI Models
+- API Keys
+- Usage & Limits
+- Activity Logs
+
+Avoid displaying all configurations on a single page.
+
+### 2. Overview
+
+Display clean summary cards for:
+
+- Total images generated
+- Total video jobs
+- Successful, pending and failed jobs
+- Estimated API costs
+- Today's usage
+- Active image provider and model
+- Active video provider and model
+- Provider connection status
+- Provider credit availability
+
+Add quick actions to change providers, manage models and open provider billing dashboards.
+
+Clearly distinguish actual usage, estimated costs and actual billing.
+
+### 3. AI Providers
+
+Create separate configuration cards for Image Generation and Video Generation.
+
+Each card should include:
+
+- Provider dropdown: Replicate or fal.ai
+- Model dropdown filtered by the selected provider
+- Model capabilities
+- Estimated pricing
+- Connection status
+- Paid usage authorization
+- Save Changes button
+
+Automatically load compatible models when the provider changes.
+
+Display the actual active configuration consistently throughout the application.
+
+### 4. AI Models
+
+Replace the confusing model catalog table with a clean, searchable model list.
+
+Include:
+
+- Model name
+- Provider
+- Generation type
+- Supported duration
+- Audio support
+- Estimated pricing
+- Verification status
+- Enabled or disabled status
+- View Details, Edit and Disable actions
+
+Move technical model IDs and advanced capabilities into an expandable details section.
+
+### 5. Add Custom Model
+
+Remove the permanently visible "Add / update custom model" form.
+
+Instead, add a clearly labeled "+ Add New Model" button that opens a modal or side drawer.
+
+Use a simple step-by-step form:
+
+Step 1: Select AI Provider.
+
+Step 2: Select Model Type — Image or Video.
+
+Step 3: Enter Model Display Name.
+
+Step 4: Enter Official Model ID.
+
+Step 5: Enter Official Documentation URL.
+
+Step 6: Validate Model.
+
+Step 7: Review verified capabilities and save.
+
+Automatically retrieve model information where officially supported.
+
+Show provider-specific examples and helpful instructions for each field.
+
+Do not assume that a model supports free generation, native audio or 29-second videos.
+
+Require verified capabilities before activation. Unsupported or unverified capabilities must be clearly identified.
+
+### 6. API Keys
+
+Create separate cards for Replicate and fal.ai credentials.
+
+Each card should include:
+
+- Masked API key
+- Credential source
+- Connection status
+- Update API Key
+- Test Connection
+- Restore Environment Default
+
+Never expose full credentials. Only claim encryption at rest when the actual storage mechanism provides it.
+
+### 7. Usage & Limits
+
+Organize settings into separate sections:
+
+- Default daily limits per user
+- Global daily limits
+- Individual user overrides
+- Image and video generation controls
+- Provider spending controls
+- Emergency pause
+
+Use clear labels, descriptions and validation messages.
+
+Display remaining application quota separately from provider credits.
+
+Track final videos and actual provider scene requests separately.
+
+### 8. Activity Logs
+
+Move configuration audit history into a dedicated tab.
+
+Include timestamps, administrator, action, affected provider and status.
+
+Use human-readable messages instead of technical event names such as routing.update.
+
+### 9. Fix existing inconsistencies
+
+- Fix the active provider mismatch between provider configuration and monitoring.
+- Display separate active image and video providers.
+- Fix incorrect model catalog column alignment.
+- Verify all existing model IDs and capabilities.
+- Correct misleading single-request capability descriptions.
+- Clearly distinguish default user limits from individual overrides.
+- Ensure all usage counters have clear date ranges.
+- Do not display outdated or unverified model pricing as confirmed information.
+
+### 10. UI/UX requirements
+
+- Use the existing application design system.
+- Maintain consistent spacing, typography and button styles.
+- Use clear English labels understandable by non-technical administrators.
+- Hide advanced technical settings by default.
+- Use responsive layouts for desktop, tablet and mobile.
+- Add loading states, empty states, success messages and clear error messages.
+- Add confirmation dialogs for sensitive configuration changes.
+- Ensure all buttons and settings are fully functional.
+
+Preserve existing backend functionality, authentication, database records, provider switching, API security and generation workflows.
+
+Do not use mock data or hardcoded statistics.
+
+Update the relevant documentation inside `C:\RoleAutomation\ad_craft_aI\docs`.

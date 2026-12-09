@@ -198,6 +198,8 @@ async function providerMeta(_req, res) {
         ? runtime.falPaidAuthorized
         : runtime.replicatePaidAuthorized,
     paid: caps.paidAuthorized,
+    freeOnlyMode: Boolean(caps.freeOnlyMode || runtime.freeOnlyMode),
+    freeCredits: caps.freeCredits || null,
     video: {
       ...caps.video,
       note:

@@ -3,7 +3,7 @@
 const { prisma } = require('../config/db');
 const { env } = require('../config/env');
 const { AppError } = require('../utils/AppError');
-const { getDefaultProviderForKind, getProvider } = require('../providers/factory');
+const { getDefaultProviderForKind, getProviderForJob } = require('../providers/factory');
 const { runtime } = require('../config/runtime');
 const { toPublicJob } = require('../providers/normalize');
 const { mapProviderError } = require('../providers/errors');
@@ -15,7 +15,8 @@ const {
 } = require('./limits.service');
 const { estimateCostUsd } = require('../config/runtime');
 const { pauseForInsufficientCredits } = require('./settings.service');
-const { assertPaidAuthorized } = require('./paidAuth.service');
+const { assertGenerationAllowed } = require('./paidAuth.service');
+const { getActiveModel } = require('./providerConfig.service');
 const { planScenes, estimatePromoUsage, ALLOWED_DURATIONS } = require('./scenePlanner.service');
 const { assemblePromoVideo, cleanupTemp } = require('./ffmpeg.service');
 const { generateVoiceover, generateMusic, pollPrediction } = require('./tts.service');
@@ -123,16 +124,19 @@ async function createPromoVideoJob({
   if (videoSource === 'image_to_video' && !inputImageUrl) {
     throw new AppError('Product image required for image-to-video', 400, 'VALIDATION_ERROR');
   }
-  if (enableVoiceover && env.aiProvider !== 'replicate') {
+  // TTS/music use the active Replicate credential from configResolver (Admin → env).
+  // Do not gate on AI_PROVIDER env — that conflicted with Admin video routing.
+  const { hasCredential } = require('../config/configResolver');
+  if (enableVoiceover && !hasCredential('replicate')) {
     throw new AppError(
-      'Voiceover currently requires Replicate (MiniMax Speech-02). Enable Replicate or disable voiceover.',
+      'Voiceover requires a Replicate API credential (Admin Configuration or Environment Default).',
       400,
       'TTS_PROVIDER'
     );
   }
-  if (enableMusic && env.aiProvider !== 'replicate') {
+  if (enableMusic && !hasCredential('replicate')) {
     throw new AppError(
-      'AI music currently requires Replicate. Enable Replicate or disable music.',
+      'AI music requires a Replicate API credential (Admin Configuration or Environment Default).',
       400,
       'MUSIC_PROVIDER'
     );
@@ -147,8 +151,20 @@ async function createPromoVideoJob({
   }
 
   const provider = getDefaultProviderForKind('video');
-  assertPaidAuthorized(provider.name);
   const videoModel = runtime.videoModelId;
+  let activeModelMeta = null;
+  try {
+    activeModelMeta = await getActiveModel('video');
+  } catch {
+    activeModelMeta = { modelId: videoModel, pricing: { paid: true } };
+  }
+  await assertGenerationAllowed(provider.name, activeModelMeta);
+  try {
+    const { touchKeyLastUsed } = require('./apiKeys.service');
+    await touchKeyLastUsed(provider.name);
+  } catch {
+    /* ignore */
+  }
 
   const plan = planScenes({
     prompt,
@@ -275,7 +291,7 @@ async function runPromoPipeline(jobId) {
   });
   if (!job) return;
 
-  const provider = getProvider(job.provider);
+  const provider = getProviderForJob(job);
   const audio = job.audioOptions || {};
   let quotaCommitted = false;
 
@@ -511,6 +527,12 @@ async function retryFailedScenes(jobId, userId) {
     include: { scenes: { orderBy: { index: 'asc' } } },
   });
   if (!job) throw new AppError('Promo job not found', 404, 'NOT_FOUND');
+
+  // Gate free/paid the same as new jobs — never charge paid balances in Free Only Mode
+  await assertGenerationAllowed(job.provider, {
+    modelId: job.model,
+    pricing: { paid: true },
+  });
 
   const incomplete = job.scenes.filter((s) => !isSceneSucceeded(s));
   if (!incomplete.length) {

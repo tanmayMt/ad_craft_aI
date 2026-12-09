@@ -13,18 +13,17 @@ Switch AI vendors by changing `AI_PROVIDER` — no application code changes, and
 | **Env** | `AI_PROVIDER=replicate` | `AI_PROVIDER=fal` |
 | **Key** | `REPLICATE_API_TOKEN` (shared for image + video) | `FAL_KEY` |
 | **Model env** | `REPLICATE_IMAGE_MODEL` / `REPLICATE_VIDEO_MODEL` | `FAL_IMAGE_MODEL` / `FAL_VIDEO_MODEL` |
-| **Paid auth** | `REPLICATE_PAID_AUTHORIZED=true` | `FAL_PAID_AUTHORIZED=true` |
+| **Paid auth** | Admin Dashboard (not `.env`) | Admin Dashboard (not `.env`) |
 
-Default Replicate models (overridable via env, no code changes):
+Default Replicate models (bootstrap via env; override anytime in Admin):
 
 ```env
 REPLICATE_API_TOKEN=r8_...
 REPLICATE_IMAGE_MODEL=black-forest-labs/flux-kontext-pro
 REPLICATE_VIDEO_MODEL=bytedance/seedance-2.5
-REPLICATE_PAID_AUTHORIZED=true
 ```
 
-Both image and video use the **same** Replicate token. Official model input schemas are validated before submit. Insufficient credits and API errors are surfaced to the client — never replaced with mock media, and never auto-switched to fal.ai. Paid Replicate/fal usage requires explicit env authorization.
+Both image and video use the **same** Replicate token. Official model input schemas are validated before submit. Insufficient credits and API errors are surfaced to the client — never replaced with mock media, and never auto-switched to fal.ai. **Paid usage and Free Only Mode are controlled only in Admin** (explicit confirmation required).
 
 ### Seedance 2.5 video (4–30s, single request)
 
@@ -47,10 +46,11 @@ Initial configuration uses **Replicate**. fal.ai can be activated without modify
 - Async generation + background/status polling, error handling, retry / idempotency protection
 - API keys only on the backend
 - Generation limits to control spend
-- **Never** auto-switches to fal (paid) without `FAL_PAID_AUTHORIZED=true`
-- **Never** runs paid Replicate jobs without `REPLICATE_PAID_AUTHORIZED=true` (or Admin paid toggle)
+- **Never** auto-switches providers or enables paid usage
+- **Never** runs paid jobs unless Admin has authorized the provider and Free Only Mode is off
+- Free Only Mode uses free/trial credits without enabling paid flags (never invents balances; never spends detected fal prepaid)
 - **Never** returns hardcoded or fake AI results
-- Admin **Provider & Model Configuration** switches providers/models in the DB immediately (no restart); see [docs/PROVIDER_CONFIGURATION.md](docs/PROVIDER_CONFIGURATION.md)
+- Admin **AI Management** dashboard is the source of truth for providers, models, paid flags, Free Only Mode, credentials, and limits (applies immediately, no restart); see [docs/PROVIDER_CONFIGURATION.md](docs/PROVIDER_CONFIGURATION.md)
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for diagrams and contracts.
 
@@ -113,17 +113,16 @@ REPLICATE_API_TOKEN=your_token
 
 Restart the backend.
 
-### Activate fal.ai (explicit authorization required)
+### Activate fal.ai (Admin authorization required)
 
-fal.ai is treated as a **paid** provider. The app will refuse to start with `AI_PROVIDER=fal` unless you authorize it:
+fal.ai is treated as a **paid** provider. Prefer switching in **Admin → AI Providers** (no restart). Optionally bootstrap with:
 
 ```env
 AI_PROVIDER=fal
 FAL_KEY=your_fal_key
-FAL_PAID_AUTHORIZED=true
 ```
 
-Restart the backend. New jobs use fal models; **jobs already in MongoDB continue on their stored `provider`** (e.g. Replicate) when polled.
+Then enable **Allow paid fal.ai usage** in Admin (explicit confirmation). Existing jobs keep their stored `provider` when polled.
 
 ### Switch back to Replicate
 
@@ -184,4 +183,4 @@ ad_craft_aI/
 
 - Never put `REPLICATE_API_TOKEN`, `FAL_KEY`, or Cloudinary secrets in the frontend or commit them to git.
 - Set a strong `JWT_SECRET` outside local development.
-- Keep `FAL_PAID_AUTHORIZED=false` unless fal spend is explicitly approved.
+- Enable paid fal / Replicate usage only via Admin after explicit confirmation; Free Only Mode uses verified free/trial credits only and never charges paid balances.

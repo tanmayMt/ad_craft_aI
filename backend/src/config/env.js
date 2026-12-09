@@ -18,22 +18,7 @@ function resolveProvider() {
   if (!PROVIDERS.has(raw)) {
     throw new Error(`Invalid AI_PROVIDER "${raw}". Allowed: replicate, fal`);
   }
-
-  // Never automatically switch to a paid provider without authorization.
-  if (raw === 'fal' && process.env.FAL_PAID_AUTHORIZED !== 'true') {
-    throw new Error(
-      'AI_PROVIDER=fal requires FAL_PAID_AUTHORIZED=true. ' +
-        'fal.ai usage is paid — set this only after explicit authorization.'
-    );
-  }
-
-  if (raw === 'replicate' && process.env.REPLICATE_PAID_AUTHORIZED !== 'true') {
-    console.warn(
-      '[env] REPLICATE_PAID_AUTHORIZED is not true. ' +
-        'Paid Replicate image/video jobs will be rejected until explicitly authorized.'
-    );
-  }
-
+  // Paid authorization is controlled only in Admin Dashboard (not .env).
   return raw;
 }
 
@@ -51,13 +36,17 @@ const env = {
   replicateImageModel:
     process.env.REPLICATE_IMAGE_MODEL || 'black-forest-labs/flux-kontext-pro',
   replicateVideoModel: process.env.REPLICATE_VIDEO_MODEL || 'bytedance/seedance-2.5',
-  /** Explicit opt-in for paid Replicate usage (Seedance / FLUX). Never auto-enabled. */
+  /**
+   * @deprecated Bootstrap seed only for first AppSettings create.
+   * Runtime paid auth is Admin-only (AppSettings). Not used for generation gates.
+   */
   replicatePaidAuthorized: process.env.REPLICATE_PAID_AUTHORIZED === 'true',
   falKey: process.env.FAL_KEY || '',
   falImageModel: process.env.FAL_IMAGE_MODEL || 'fal-ai/nano-banana/edit',
   falVideoModel:
     process.env.FAL_VIDEO_MODEL ||
     'fal-ai/kling-video/v2.5-turbo/pro/image-to-video',
+  /** @deprecated Bootstrap seed only — runtime paid auth is Admin-only. */
   falPaidAuthorized: process.env.FAL_PAID_AUTHORIZED === 'true',
 
   cloudinary: {

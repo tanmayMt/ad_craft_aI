@@ -95,14 +95,14 @@ export default function StudioPage() {
       setError('Enter a prompt describing the edit or motion.');
       return;
     }
-    if (type === 'video' && providerMeta) {
+    if (type === 'video' && providerMeta && !providerMeta.freeOnlyMode) {
       const paidOk =
         providerMeta.videoProvider === 'fal'
           ? providerMeta.paid?.fal
           : providerMeta.paid?.replicate ?? providerMeta.paidAuthorized;
       if (paidOk === false) {
         setError(
-          'Paid generation is not authorized. An admin must enable paid usage for the active provider in Admin → Provider Configuration.'
+          'Paid generation is not authorized. An admin must enable paid usage for the active provider in Admin → AI Providers (or turn on Free Only Mode for verified free/trial credits).'
         );
         return;
       }
@@ -172,17 +172,41 @@ export default function StudioPage() {
         </p>
 
         {providerMeta && (
-          <div className="mb-6 rounded-2xl border border-[var(--line)] bg-white/40 px-4 py-3 text-sm text-[var(--muted)]">
-            Active provider:{' '}
-            <strong className="text-[var(--ink)]">{providerMeta.activeProvider}</strong>
-            <span className="mx-2">·</span>
-            Image: {providerMeta.models.image}
-            <span className="mx-2">·</span>
-            Video: {providerMeta.models.video}
-            {(providerMeta.videoProvider === 'fal'
-              ? providerMeta.paid?.fal === false
-              : providerMeta.paid?.replicate === false || providerMeta.paidAuthorized === false) && (
-              <span className="ml-2 text-[var(--danger)]">· paid not authorized</span>
+          <div className="mb-6 rounded-2xl border border-[var(--line)] bg-white/40 px-4 py-3 text-sm text-[var(--muted)] space-y-2">
+            <p>
+              Active provider:{' '}
+              <strong className="text-[var(--ink)]">{providerMeta.activeProvider}</strong>
+              <span className="mx-2">·</span>
+              Image: {providerMeta.models.image}
+              <span className="mx-2">·</span>
+              Video: {providerMeta.models.video}
+              {providerMeta.freeOnlyMode ? (
+                <span className="ml-2 text-[var(--accent)]">· Free Only Mode</span>
+              ) : (providerMeta.videoProvider === 'fal'
+                  ? providerMeta.paid?.fal === false
+                  : providerMeta.paid?.replicate === false ||
+                    providerMeta.paidAuthorized === false) ? (
+                <span className="ml-2 text-[var(--danger)]">· paid not authorized</span>
+              ) : null}
+            </p>
+            {providerMeta.freeOnlyMode && (
+              <p className="text-xs">
+                Free Only Mode is on — prepaid fal balances are never spent; Replicate balance is not
+                exposed by API so generation is attempted until the provider rejects for billing.
+                {(() => {
+                  const p =
+                    providerMeta.videoProvider === 'fal'
+                      ? providerMeta.freeCredits?.fal
+                      : providerMeta.freeCredits?.replicate;
+                  if (!p) return null;
+                  return (
+                    <>
+                      {' '}
+                      Status: <strong className="text-[var(--ink)]">{p.display}</strong>
+                    </>
+                  );
+                })()}
+              </p>
             )}
           </div>
         )}
