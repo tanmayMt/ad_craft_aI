@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import PasswordInput from '../components/PasswordInput';
 
 export default function RegisterPage() {
   const { user, register } = useAuth();
@@ -69,17 +70,15 @@ export default function RegisterPage() {
             required
           />
         </label>
-        <label className="block text-xs font-semibold text-[var(--ink)] mb-6">
-          Password
-          <input
-            className="mt-1.5 w-full rounded-xl border border-[var(--borderline)] bg-[var(--canvas)] px-3 py-2.5 text-sm font-normal focus:outline-none focus:border-[var(--forest)]"
-            type="password"
-            minLength={8}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </label>
+        <PasswordInput
+          className="mb-6"
+          label="Password"
+          autoComplete="new-password"
+          minLength={8}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+        />
         <button
           type="submit"
           disabled={busy}

@@ -11,6 +11,7 @@ import {
   revealApiKey,
 } from '../../services/adminService';
 import { SectionCard, Badge, PrimaryButton, SecondaryButton, providerLabel } from './adminUi';
+import PasswordInput from '../PasswordInput';
 
 function ActiveToggle({ checked, disabled, onChange }) {
   return (
@@ -471,10 +472,9 @@ function ApiKeyCard({ item, busy, setBusy, onMessage, onError, onChanged }) {
           className="rounded-xl border border-[var(--line)] bg-white/80 p-3 space-y-2"
         >
           <p className="text-sm font-medium">Confirm Admin password to show this key</p>
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="current-password"
-            className="w-full rounded-xl border border-[var(--line)] px-3 py-2 text-sm"
+            inputClassName="w-full rounded-xl border border-[var(--line)] bg-white/80 py-2 pl-3 pr-11 text-sm focus:outline-none focus:border-[var(--forest)]"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Admin password"
