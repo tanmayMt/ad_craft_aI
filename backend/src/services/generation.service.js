@@ -3,7 +3,7 @@
 const { prisma } = require('../config/db');
 const { env } = require('../config/env');
 const { AppError } = require('../utils/AppError');
-const { getDefaultProviderForKind, getProviderForJob } = require('../providers/factory');
+const { getProvider, getProviderForJob } = require('../providers/factory');
 const { toPublicJob } = require('../providers/normalize');
 const { mapProviderError } = require('../providers/errors');
 const { isSeedanceModel } = require('../providers/schemas/replicate.schemas');
@@ -11,8 +11,7 @@ const { runtime } = require('../config/runtime');
 const { reserveQuota, commitQuota, releaseQuota } = require('./limits.service');
 const { estimateCostUsd, estimateVideoCostUsd } = require('../config/runtime');
 const { pauseForInsufficientCredits } = require('./settings.service');
-const { assertGenerationAllowed } = require('./paidAuth.service');
-const { getActiveModel } = require('./providerConfig.service');
+const { resolveAuthorizedGeneration } = require('./paidAuth.service');
 const { uploadFromUrl } = require('./cloudinary.service');
 const { isCloudinaryConfigured } = require('../config/cloudinary');
 
@@ -43,15 +42,9 @@ async function createGenerationJob({
     throw new AppError('type must be image or video', 400, 'VALIDATION_ERROR');
   }
 
-  const provider = getDefaultProviderForKind(type);
-  const model = type === 'image' ? runtime.imageModelId : runtime.videoModelId;
-  let activeModelMeta = null;
-  try {
-    activeModelMeta = await getActiveModel(type);
-  } catch {
-    activeModelMeta = { modelId: model, pricing: { paid: true } };
-  }
-  await assertGenerationAllowed(provider.name, activeModelMeta);
+  const auth = await resolveAuthorizedGeneration(type);
+  const provider = getProvider(auth.provider);
+  const model = auth.modelId;
   try {
     const { touchKeyLastUsed } = require('./apiKeys.service');
     await touchKeyLastUsed(provider.name);
@@ -119,6 +112,10 @@ async function createGenerationJob({
               message: seedance
                 ? `Submitting Seedance ${durationSec}s video (single request)…`
                 : 'Submitting video…',
+              billingPath: auth.mode,
+              ...(auth.fallbackUsed
+                ? { providerFallback: { from: auth.fallbackFrom, to: auth.provider } }
+                : {}),
             },
             providerRequestCount: 0,
           }

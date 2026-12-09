@@ -23,7 +23,7 @@ Admins manage **multiple named API keys** for Replicate and fal.ai from **Admin 
 | Default UI | Masked (`••••` + last 4) |
 | Reveal | Requires Admin password; plaintext is not written to logs |
 | Regular users | No access to Admin key APIs |
-| Paid usage | Saving or activating a key never enables paid flags |
+| Paid usage | Saving or activating a key never enables Allow Paid Generation |
 
 ## Admin UI
 

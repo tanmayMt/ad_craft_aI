@@ -49,8 +49,8 @@ Polling always loads `getProvider(job.provider)`, never the current `AI_PROVIDER
 - Max concurrent jobs per user
 - Rate limits on `/api/generations`
 - Idempotent `clientRequestId` to prevent duplicate submits
-- Paid usage requires Admin preference **and** Free Only Mode off (Admin Dashboard is the sole authority; `.env` paid flags are not used at runtime)
-- Free Only Mode prefers verified free/trial credits; Replicate may attempt when balances are unavailable via API; fal prepaid balances are never spent when detected
+- Single Admin toggle `paidGenerationAuthorized`; selected provider + active API key only (no auto fallback)
+- When paid is off, only free/trial paths that cannot charge; balances never invented
 - Insufficient credits pause new jobs and notify Admin — **manual** provider switch only; successful scenes stay preserved for retry
 
 ## Provider & model configuration
@@ -70,4 +70,4 @@ All vendor keys stay on the backend only. **`config/configResolver.js`** is the 
 1. Admin Configuration (`AppSettings`, AES-256-GCM when stored)  
 2. Environment Default (`.env`) only when no Admin override exists  
 
-Factory adapters, TTS/music, polling, and Admin APIs all use this resolver. Admin Dashboard is the source of truth for providers, models, paid flags, and Free Only Mode; `.env` is infrastructure + bootstrap defaults only. Paid effective status is `!freeOnly && adminPreference`. Free credit checks live in `freeCredits.service.js` and gate Free Only generation. Credit failure never silently swaps keys or paid providers. See [CREDENTIALS.md](./CREDENTIALS.md) and [PROVIDER_CONFIGURATION.md](./PROVIDER_CONFIGURATION.md).
+Factory adapters, TTS/music, polling, and Admin APIs all use this resolver. Admin Dashboard is the source of truth for providers, models, and paid generation; `.env` is infrastructure + bootstrap defaults only. Billing gates live in `usageAuthorization.service.js`. Credit failure never silently swaps keys or providers. See [CREDENTIALS.md](./CREDENTIALS.md) and [PROVIDER_CONFIGURATION.md](./PROVIDER_CONFIGURATION.md).

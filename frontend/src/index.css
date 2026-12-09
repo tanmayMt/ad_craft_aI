@@ -1,18 +1,37 @@
 @import "tailwindcss";
 
 :root {
-  --ink: #14201b;
-  --muted: #5a6b63;
-  --paper: #f3efe6;
-  --paper-deep: #e7e0d2;
-  --accent: #0f7a5a;
-  --accent-deep: #0a5a42;
-  --warn: #b45309;
+  /* Stitch Studio Workspace palette */
+  --canvas: #f6f4ee;
+  --surface: #ffffff;
+  --recessed: #efece4;
+  --ink: #18181b;
+  --muted: #52525b;
+  --borderline: #e2ddd3;
+  --forest: #066e4b;
+  --forest-hover: #05593d;
+  --forest-tint: #e6f4ef;
+  --amber-bg: #fef6e0;
+  --amber-border: #e9c46a;
+  --amber-ink: #6b4600;
   --danger: #b42318;
-  --line: rgba(20, 32, 27, 0.12);
-  --glow: rgba(15, 122, 90, 0.18);
+  --warn: #b45309;
+
+  /* Layout — full usable width with fluid gutters (no narrow max-width cap) */
+  --page-max: 100%;
+  --page-gutter: clamp(1rem, 2vw, 2rem);
+  --page-y: clamp(1.25rem, 2vw, 2rem);
+
+  /* Back-compat aliases used across Admin / History */
+  --paper: var(--canvas);
+  --paper-deep: var(--recessed);
+  --accent: var(--forest);
+  --accent-deep: var(--forest-hover);
+  --line: var(--borderline);
+  --glow: rgba(6, 110, 75, 0.18);
   --font-display: "Instrument Serif", Georgia, serif;
-  --font-body: "DM Sans", system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 * {
@@ -25,15 +44,25 @@ body,
   min-height: 100%;
 }
 
+html {
+  overflow-x: hidden;
+}
+
 body {
   margin: 0;
   font-family: var(--font-body);
   color: var(--ink);
-  background:
-    radial-gradient(1200px 600px at 10% -10%, rgba(15, 122, 90, 0.16), transparent 55%),
-    radial-gradient(900px 500px at 100% 0%, rgba(180, 83, 9, 0.1), transparent 50%),
-    linear-gradient(180deg, #f7f3eb 0%, var(--paper) 45%, #ebe4d6 100%);
-  background-attachment: fixed;
+  background: var(--canvas);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.app-shell {
+  width: 100%;
+  max-width: var(--page-max);
+  margin-inline: auto;
+  padding-inline: var(--page-gutter);
+  min-width: 0;
 }
 
 h1,
@@ -44,9 +73,32 @@ h2,
   letter-spacing: -0.02em;
 }
 
+.font-mono-ui {
+  font-family: var(--font-mono);
+}
+
 a {
-  color: inherit;
   text-decoration: none;
+}
+
+/* Header nav pills — explicit contrast so active label stays readable */
+.nav-pill {
+  color: var(--muted);
+  background-color: transparent;
+}
+.nav-pill:hover {
+  color: var(--ink);
+  background-color: var(--recessed);
+}
+.nav-pill[aria-current='page'],
+.nav-pill.is-active {
+  color: #ffffff;
+  background-color: var(--ink);
+}
+.nav-pill[aria-current='page']:hover,
+.nav-pill.is-active:hover {
+  color: #ffffff;
+  background-color: var(--ink);
 }
 
 button,
@@ -54,6 +106,10 @@ input,
 textarea,
 select {
   font: inherit;
+}
+
+input[type='checkbox'] {
+  accent-color: var(--forest);
 }
 
 @keyframes fade-up {
@@ -83,4 +139,10 @@ select {
 
 .animate-pulse-soft {
   animation: pulse-soft 1.6s ease-in-out infinite;
+}
+
+/* Focus ring matching Stitch forest accent */
+.focus-forest:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
 }

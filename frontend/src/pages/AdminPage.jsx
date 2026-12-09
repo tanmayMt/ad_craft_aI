@@ -128,15 +128,23 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="animate-fade-up space-y-6 max-w-6xl">
-      <div>
-        <p className="text-sm uppercase tracking-[0.18em] text-[var(--accent)] mb-2">Admin</p>
-        <h1 className="display text-5xl mb-2">AI Management</h1>
-        <p className="text-[var(--muted)] max-w-2xl">
+    <div className="animate-fade-up space-y-5 sm:space-y-6 w-full min-w-0">
+      <section className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <span className="font-mono-ui text-xs font-semibold uppercase tracking-widest text-[var(--forest)]">
+            Admin
+          </span>
+          <span className="text-[var(--borderline)]">•</span>
+          <span className="font-mono-ui text-xs text-[var(--muted)]">AI Management</span>
+        </div>
+        <h1 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl lg:text-5xl text-[var(--ink)] leading-tight tracking-tight">
+          AI Management
+        </h1>
+        <p className="text-sm text-[var(--muted)] max-w-3xl leading-relaxed">
           Configure providers, models, keys, and usage limits without editing environment files.
           Existing jobs keep their original provider and model.
         </p>
-      </div>
+      </section>
 
       {error && (
         <p className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-[var(--danger)]">
@@ -153,7 +161,7 @@ export default function AdminPage() {
         <div
           role="tablist"
           aria-label="AI Management sections"
-          className="inline-flex min-w-full sm:min-w-0 gap-1 rounded-full border border-[var(--line)] bg-white/45 p-1"
+          className="inline-flex min-w-full sm:min-w-0 gap-1 rounded-full border border-[var(--borderline)] bg-[var(--surface)] p-1"
         >
           {TABS.map((t) => {
             const active = tab === t.id;
@@ -164,10 +172,10 @@ export default function AdminPage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setTab(t.id)}
-                className={`whitespace-nowrap rounded-full px-3.5 py-2 text-sm transition ${
+                className={`whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition ${
                   active
                     ? 'bg-[var(--ink)] text-white shadow-sm'
-                    : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-white/60'
+                    : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--recessed)]'
                 }`}
               >
                 {t.label}

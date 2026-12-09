@@ -40,11 +40,10 @@ const runtime = {
   videoModelId: resolved.videoModelId,
   imageModelSource: resolved.imageModelSource,
   videoModelSource: resolved.videoModelSource,
-  replicatePaidAuthorized: resolved.replicatePaidAuthorized,
-  falPaidAuthorized: resolved.falPaidAuthorized,
-  replicateAdminEnabled: resolved.replicateAdminEnabled,
-  falAdminEnabled: resolved.falAdminEnabled,
-  freeOnlyMode: resolved.freeOnlyMode,
+  paidGenerationAuthorized: resolved.paidGenerationAuthorized,
+  /** @deprecated aliases — mirror single paid flag */
+  replicatePaidAuthorized: resolved.paidGenerationAuthorized,
+  falPaidAuthorized: resolved.paidGenerationAuthorized,
   activeReplicateKeyId: resolved.activeReplicateKeyId,
   activeFalKeyId: resolved.activeFalKeyId,
   activeReplicateKeyName: resolved.activeReplicateKeyName,
@@ -68,11 +67,9 @@ function syncRuntimeFromResolved() {
   runtime.videoModelId = resolved.videoModelId;
   runtime.imageModelSource = resolved.imageModelSource;
   runtime.videoModelSource = resolved.videoModelSource;
-  runtime.replicatePaidAuthorized = resolved.replicatePaidAuthorized;
-  runtime.falPaidAuthorized = resolved.falPaidAuthorized;
-  runtime.replicateAdminEnabled = resolved.replicateAdminEnabled;
-  runtime.falAdminEnabled = resolved.falAdminEnabled;
-  runtime.freeOnlyMode = resolved.freeOnlyMode;
+  runtime.paidGenerationAuthorized = resolved.paidGenerationAuthorized;
+  runtime.replicatePaidAuthorized = resolved.paidGenerationAuthorized;
+  runtime.falPaidAuthorized = resolved.paidGenerationAuthorized;
   runtime.activeReplicateKeyId = resolved.activeReplicateKeyId;
   runtime.activeFalKeyId = resolved.activeFalKeyId;
   runtime.activeReplicateKeyName = resolved.activeReplicateKeyName;

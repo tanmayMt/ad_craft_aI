@@ -68,9 +68,10 @@ const routingSchema = z
     videoProvider: z.enum(['replicate', 'fal']).optional(),
     activeImageModelId: z.string().min(3).max(200).optional(),
     activeVideoModelId: z.string().min(3).max(200).optional(),
+    paidGenerationAuthorized: z.boolean().optional(),
+    /** @deprecated accepted and mapped to paidGenerationAuthorized */
     replicatePaidAuthorized: z.boolean().optional(),
     falPaidAuthorized: z.boolean().optional(),
-    freeOnlyMode: z.boolean().optional(),
   })
   .strict();
 

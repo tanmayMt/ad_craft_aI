@@ -176,39 +176,17 @@ export default function UsageLimitsTab({
 
         <SectionCard
           title="Provider spending controls"
-          description="Paid authorization is managed on the AI Providers tab. Shown here for clarity."
+          description="Managed on the AI Providers tab."
         >
           <div className="grid sm:grid-cols-2 gap-3 text-sm">
             <StatCard
-              label="Replicate paid (effective)"
+              label="Allow Paid Generation"
               value={
-                paid?.replicate?.effective || paid?.replicateAuthorized
-                  ? 'Authorized'
-                  : 'Blocked'
+                paid?.paidGenerationAuthorized || paid?.replicateAuthorized || paid?.falAuthorized
+                  ? 'On'
+                  : 'Off'
               }
-              hint={
-                paid?.freeOnlyMode
-                  ? 'Free Only Mode on'
-                  : `Admin preference: ${paid?.replicate?.adminEnabled ? 'on' : 'off'}`
-              }
-            />
-            <StatCard
-              label="fal.ai paid (effective)"
-              value={paid?.fal?.effective || paid?.falAuthorized ? 'Authorized' : 'Blocked'}
-              hint={
-                paid?.freeOnlyMode
-                  ? 'Free Only Mode on'
-                  : `Admin preference: ${paid?.fal?.adminEnabled ? 'on' : 'off'}`
-              }
-            />
-            <StatCard
-              label="Free Only Mode"
-              value={paid?.freeOnlyMode ? 'On — free/trial only' : 'Off'}
-              hint={
-                paid?.freeOnlyMode
-                  ? 'Paid balances never charged; unverifiable free credits block requests'
-                  : undefined
-              }
+              hint="Selected provider + active API key only"
             />
             <StatCard
               label="Active image stack"
@@ -220,8 +198,7 @@ export default function UsageLimitsTab({
             />
           </div>
           <p className="text-xs text-[var(--muted)]">
-            Paid authorization is controlled only in Admin. Auto-switch and free-account rotation
-            stay disabled.
+            Keys are never auto-rotated. Daily and monthly app limits still apply.
           </p>
         </SectionCard>
 

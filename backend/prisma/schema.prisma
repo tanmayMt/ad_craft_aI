@@ -60,11 +60,9 @@ model AppSettings {
   /// Per-provider last-selected models so switching Replicate↔fal never reuses foreign IDs.
   /// Shape: { replicate: { imageModelId, videoModelId }, fal: { imageModelId, videoModelId } }
   providerModelPrefs      Json?
-  /// Admin preference for paid usage (never auto-enabled). Effective = env safety AND this AND !freeOnlyMode.
-  replicatePaidAuthorized Boolean  @default(false)
-  falPaidAuthorized       Boolean  @default(false)
-  /// When true, all paid generation is blocked regardless of per-provider toggles.
-  freeOnlyMode            Boolean  @default(false)
+  /// Single Admin toggle: allow chargeable/paid generation on the selected provider's active key.
+  /// When false, only free/trial paths that cannot charge are allowed.
+  paidGenerationAuthorized Boolean @default(false)
   updatedAt               DateTime @updatedAt
   updatedByUserId         String?
 }

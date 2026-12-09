@@ -3,7 +3,7 @@
 const { prisma } = require('../config/db');
 const { env } = require('../config/env');
 const { AppError } = require('../utils/AppError');
-const { getDefaultProviderForKind, getProviderForJob } = require('../providers/factory');
+const { getProvider, getProviderForJob } = require('../providers/factory');
 const { runtime } = require('../config/runtime');
 const { toPublicJob } = require('../providers/normalize');
 const { mapProviderError } = require('../providers/errors');
@@ -15,8 +15,10 @@ const {
 } = require('./limits.service');
 const { estimateCostUsd } = require('../config/runtime');
 const { pauseForInsufficientCredits } = require('./settings.service');
-const { assertGenerationAllowed } = require('./paidAuth.service');
-const { getActiveModel } = require('./providerConfig.service');
+const {
+  resolveAuthorizedGeneration,
+  assertGenerationAllowed,
+} = require('./paidAuth.service');
 const { planScenes, estimatePromoUsage, ALLOWED_DURATIONS } = require('./scenePlanner.service');
 const { assemblePromoVideo, cleanupTemp } = require('./ffmpeg.service');
 const { generateVoiceover, generateMusic, pollPrediction } = require('./tts.service');
@@ -150,15 +152,9 @@ async function createPromoVideoJob({
     if (existing) return toPublicJob(existing, existing.scenes);
   }
 
-  const provider = getDefaultProviderForKind('video');
-  const videoModel = runtime.videoModelId;
-  let activeModelMeta = null;
-  try {
-    activeModelMeta = await getActiveModel('video');
-  } catch {
-    activeModelMeta = { modelId: videoModel, pricing: { paid: true } };
-  }
-  await assertGenerationAllowed(provider.name, activeModelMeta);
+  const auth = await resolveAuthorizedGeneration('video');
+  const provider = getProvider(auth.provider);
+  const videoModel = auth.modelId;
   try {
     const { touchKeyLastUsed } = require('./apiKeys.service');
     await touchKeyLastUsed(provider.name);
@@ -213,6 +209,10 @@ async function createPromoVideoJob({
           percent: 5,
           message: `Planned ${plan.sceneCount} scenes for ${durationSec}s video`,
           estimate,
+          billingPath: auth.mode,
+          ...(auth.fallbackUsed
+            ? { providerFallback: { from: auth.fallbackFrom, to: auth.provider } }
+            : {}),
         },
         ...(clientRequestId ? { clientRequestId } : {}),
         scenes: {

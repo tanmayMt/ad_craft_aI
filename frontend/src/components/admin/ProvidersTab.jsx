@@ -14,9 +14,7 @@ export default function ProvidersTab({ data, busy, setBusy, onMessage, onError, 
   const [videoProvider, setVideoProvider] = useState('replicate');
   const [imageModelId, setImageModelId] = useState('');
   const [videoModelId, setVideoModelId] = useState('');
-  const [replicatePaid, setReplicatePaid] = useState(false);
-  const [falPaid, setFalPaid] = useState(false);
-  const [freeOnly, setFreeOnly] = useState(false);
+  const [paidGeneration, setPaidGeneration] = useState(false);
 
   useEffect(() => {
     if (!data) return;
@@ -24,11 +22,14 @@ export default function ProvidersTab({ data, busy, setBusy, onMessage, onError, 
     setVideoProvider(data.routing.videoProvider);
     setImageModelId(data.routing.imageModelId);
     setVideoModelId(data.routing.videoModelId);
-    const rep = data.paid?.replicate;
-    const fal = data.paid?.fal;
-    setReplicatePaid(Boolean(rep?.adminEnabled ?? data.paid?.replicateAuthorized));
-    setFalPaid(Boolean(fal?.adminEnabled ?? data.paid?.falAuthorized));
-    setFreeOnly(Boolean(data.paid?.freeOnlyMode ?? data.effective?.freeOnlyMode));
+    setPaidGeneration(
+      Boolean(
+        data.paid?.paidGenerationAuthorized ??
+          data.effective?.paidGenerationAuthorized ??
+          data.paid?.replicateAuthorized ??
+          data.paid?.falAuthorized
+      )
+    );
   }, [data]);
 
   const imageModels = useMemo(
@@ -89,26 +90,18 @@ export default function ProvidersTab({ data, busy, setBusy, onMessage, onError, 
 
   const replicateOk = data?.connections?.replicate?.connected;
   const falConfigured = data?.connections?.fal?.configured;
-  const repPaid = data?.paid?.replicate;
-  const falPaidMeta = data?.paid?.fal;
   const effective = data?.effective || {};
 
-  function confirmEnablePaid(providerLabelText) {
-    return window.confirm(
-      `Enable paid ${providerLabelText} usage?\n\n` +
-        'This authorizes billed API calls for new generation jobs. ' +
-        'Existing jobs are unchanged. Paid usage is never enabled automatically.'
-    );
-  }
-
-  function onToggleReplicatePaid(next) {
-    if (next && !replicatePaid && !confirmEnablePaid('Replicate')) return;
-    setReplicatePaid(next);
-  }
-
-  function onToggleFalPaid(next) {
-    if (next && !falPaid && !confirmEnablePaid('fal.ai')) return;
-    setFalPaid(next);
+  function onTogglePaid(next) {
+    if (next && !paidGeneration) {
+      const ok = window.confirm(
+        'Allow paid generation?\n\n' +
+          'New jobs may use paid balance on the selected provider’s active API key. ' +
+          'Existing jobs are unchanged. Accounts are never recharged and keys are never rotated automatically.'
+      );
+      if (!ok) return;
+    }
+    setPaidGeneration(next);
   }
 
   async function save(e) {
@@ -134,9 +127,7 @@ export default function ProvidersTab({ data, busy, setBusy, onMessage, onError, 
         videoProvider,
         activeImageModelId: safeImage,
         activeVideoModelId: safeVideo,
-        replicatePaidAuthorized: replicatePaid,
-        falPaidAuthorized: falPaid,
-        freeOnlyMode: freeOnly,
+        paidGenerationAuthorized: paidGeneration,
       });
       await onReload?.();
       onMessage?.(
@@ -153,6 +144,10 @@ export default function ProvidersTab({ data, busy, setBusy, onMessage, onError, 
     return <p className="text-sm text-[var(--muted)]">Loading providers…</p>;
   }
 
+  const paidOn = Boolean(
+    effective.paidGenerationAuthorized ?? data.paid?.paidGenerationAuthorized ?? paidGeneration
+  );
+
   return (
     <form onSubmit={save} className="space-y-6">
       <div className="rounded-2xl border border-[var(--line)] bg-white/40 px-4 py-3 text-sm space-y-2">
@@ -165,22 +160,8 @@ export default function ProvidersTab({ data, busy, setBusy, onMessage, onError, 
           {effective.videoModelId || data.routing.videoModelId || '—'}
         </p>
         <p className="text-xs text-[var(--muted)]">
-          Paid Replicate:{' '}
-          <strong className="text-[var(--ink)]">
-            {effective.replicatePaidAuthorized || data.paid?.replicateAuthorized
-              ? 'authorized'
-              : 'blocked'}
-          </strong>
-          {' · '}
-          Paid fal.ai:{' '}
-          <strong className="text-[var(--ink)]">
-            {effective.falPaidAuthorized || data.paid?.falAuthorized ? 'authorized' : 'blocked'}
-          </strong>
-          {' · '}
-          Free Only Mode:{' '}
-          <strong className="text-[var(--ink)]">
-            {effective.freeOnlyMode || data.paid?.freeOnlyMode ? 'on' : 'off'}
-          </strong>
+          Paid generation:{' '}
+          <strong className="text-[var(--ink)]">{paidOn ? 'allowed' : 'off'}</strong>
         </p>
         <FreeCreditsSummary freeCredits={data.freeCredits} />
       </div>
@@ -284,44 +265,28 @@ export default function ProvidersTab({ data, busy, setBusy, onMessage, onError, 
       </div>
 
       <SectionCard
-        title="Paid usage authorization"
-        description="Admin Dashboard is the source of truth. Enabling paid usage requires explicit confirmation. Credentials never turn paid flags on."
+        title="Paid generation"
+        description="Applies to the selected provider and its active API key. Saved once — not asked again per request."
       >
         <label className="flex items-start gap-3 text-sm rounded-2xl border border-[var(--line)] bg-white/40 px-3 py-3 mb-3">
           <input
             type="checkbox"
             className="mt-1"
-            checked={freeOnly}
-            onChange={(e) => setFreeOnly(e.target.checked)}
+            checked={paidGeneration}
+            onChange={(e) => onTogglePaid(e.target.checked)}
           />
           <span>
-            <span className="font-medium">Free Only Mode</span>
+            <span className="font-medium">Allow Paid Generation</span>
             <span className="block text-xs text-[var(--muted)] mt-0.5">
-              Uses free/trial credits where possible. Replicate balances are not on the Account API —
-              Free Only still allows attempts until Replicate rejects for billing. fal prepaid
-              balances are never spent. Never invents credit numbers. Existing jobs and successful
-              scenes are unchanged.
+              When on, use available paid balance. When off, only free or trial usage that cannot
+              charge is allowed. Insufficient credits pause new jobs and notify Admin.
             </span>
           </span>
         </label>
-
-        <div className="flex flex-col gap-3">
-          <PaidToggle
-            label="Allow paid Replicate usage"
-            checked={replicatePaid}
-            adminEnabled={repPaid?.adminEnabled}
-            effective={repPaid?.effective ?? data.paid?.replicateAuthorized}
-            freeOnly={freeOnly}
-            onChange={onToggleReplicatePaid}
-          />
-          <PaidToggle
-            label="Allow paid fal.ai usage"
-            checked={falPaid}
-            adminEnabled={falPaidMeta?.adminEnabled}
-            effective={falPaidMeta?.effective ?? data.paid?.falAuthorized}
-            freeOnly={freeOnly}
-            onChange={onToggleFalPaid}
-          />
+        <div className="flex flex-wrap gap-2 text-[10px] mb-3">
+          <Badge tone={paidGeneration ? 'ok' : 'neutral'}>
+            {paidGeneration ? 'Paid allowed' : 'Paid off'}
+          </Badge>
         </div>
         <PrimaryButton type="submit" disabled={busy}>
           Save Changes
@@ -338,46 +303,16 @@ function FreeCreditsSummary({ freeCredits }) {
   return (
     <div className="pt-1 space-y-1 text-xs text-[var(--muted)]">
       <p>
-        Replicate free credits:{' '}
+        Replicate:{' '}
         <strong className="text-[var(--ink)]">{rep?.display || 'Unavailable via API'}</strong>
-        {rep?.note ? <span className="block mt-0.5">{rep.note}</span> : null}
       </p>
       <p>
-        fal.ai free credits:{' '}
+        fal.ai:{' '}
         <strong className="text-[var(--ink)]">{fal?.display || 'Unavailable via API'}</strong>
-        {fal?.prepaidBalanceUsd != null ? (
-          <span className="block mt-0.5">
-            Prepaid balance (not free trial): {fal.currency || 'USD'}{' '}
-            {Number(fal.prepaidBalanceUsd).toFixed(2)} — never spent in Free Only Mode.
-          </span>
-        ) : null}
-        {fal?.note ? <span className="block mt-0.5">{fal.note}</span> : null}
       </p>
-      <p className="text-[10px]">{freeCredits.note}</p>
-    </div>
-  );
-}
-
-function PaidToggle({ label, checked, adminEnabled, effective, freeOnly, onChange }) {
-  return (
-    <div className="rounded-2xl border border-[var(--line)] bg-white/40 px-3 py-3 text-sm space-y-2">
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={checked}
-          onChange={(e) => onChange(e.target.checked)}
-        />
-        {label}
-      </label>
-      <div className="flex flex-wrap gap-2 text-[10px]">
-        <Badge tone={adminEnabled ? 'accent' : 'neutral'}>
-          Admin: {adminEnabled ? 'on' : 'off'}
-        </Badge>
-        <Badge tone={effective ? 'ok' : 'warn'}>
-          Effective: {effective ? 'authorized' : 'blocked'}
-        </Badge>
-        {freeOnly ? <Badge tone="danger">Free Only Mode</Badge> : null}
-      </div>
+      <p className="text-[10px]">
+        {freeCredits.note || 'Balances shown only when returned by the provider API.'}
+      </p>
     </div>
   );
 }

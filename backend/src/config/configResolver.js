@@ -11,11 +11,10 @@
  *   - initial bootstrap defaults when Admin has not set a value yet
  *   - credential fallback when no Admin credential override exists
  *
- * Paid runtime authorization does NOT use REPLICATE_PAID_AUTHORIZED /
- * FAL_PAID_AUTHORIZED. Effective paid = !freeOnlyMode && Admin preference.
+ * Paid generation is a single Admin flag: paidGenerationAuthorized.
  *
  * Never silently fall back to another API key, auto-rotate accounts, or
- * switch paid providers. Existing jobs stay sticky on provider/model.
+ * switch providers. Existing jobs stay sticky on provider/model.
  */
 
 const { env } = require('./env');
@@ -54,15 +53,8 @@ const resolved = {
     (env.aiProvider || 'replicate') === 'fal' ? env.falVideoModel : env.replicateVideoModel,
   imageModelSource: /** @type {ConfigSource} */ ('environment'),
   videoModelSource: /** @type {ConfigSource} */ ('environment'),
-  /** Admin preference stored in DB (checkbox) */
-  replicateAdminEnabled: false,
-  falAdminEnabled: false,
-  /** Effective authorization used by generation services */
-  replicatePaidAuthorized: false,
-  falPaidAuthorized: false,
-  freeOnlyMode: false,
-  replicatePaidSource: /** @type {ConfigSource} */ ('admin'),
-  falPaidSource: /** @type {ConfigSource} */ ('admin'),
+  /** Single Admin toggle for chargeable generation */
+  paidGenerationAuthorized: false,
   credentialDecryptError: /** @type {string|null} */ (null),
   /** Active ProviderApiKey id when multi-key Admin storage is used */
   activeReplicateKeyId: /** @type {string|null} */ (null),
@@ -70,15 +62,6 @@ const resolved = {
   activeReplicateKeyName: /** @type {string|null} */ (null),
   activeFalKeyName: /** @type {string|null} */ (null),
 };
-
-/**
- * Effective paid = !freeOnlyMode && Admin preference.
- * Admin Dashboard is the sole runtime authority (not .env paid flags).
- */
-function computeEffectivePaid(adminEnabled, freeOnly) {
-  if (freeOnly) return false;
-  return Boolean(adminEnabled);
-}
 
 function decodeDbSecret(stored) {
   if (!stored) return { ok: false, value: null, error: null };
@@ -171,14 +154,7 @@ function applyResolvedSettings(row) {
     resolved.videoModelId = envModel(resolved.videoProvider, 'video');
     resolved.imageModelSource = 'environment';
     resolved.videoModelSource = 'environment';
-    // Before DB load: no Admin prefs yet — paid stays off until settings exist
-    resolved.replicateAdminEnabled = false;
-    resolved.falAdminEnabled = false;
-    resolved.freeOnlyMode = false;
-    resolved.replicatePaidAuthorized = false;
-    resolved.falPaidAuthorized = false;
-    resolved.replicatePaidSource = 'admin';
-    resolved.falPaidSource = 'admin';
+    resolved.paidGenerationAuthorized = false;
     return getResolvedSnapshot();
   }
 
@@ -219,24 +195,7 @@ function applyResolvedSettings(row) {
     resolved.videoModelSource = 'environment';
   }
 
-  // Paid: Admin DB is the only runtime authority. Free Only Mode blocks paid spend
-  // (free/trial generation is gated separately via freeCredits.service).
-  resolved.freeOnlyMode = Boolean(row.freeOnlyMode);
-  resolved.replicateAdminEnabled =
-    typeof row.replicatePaidAuthorized === 'boolean' ? row.replicatePaidAuthorized : false;
-  resolved.falAdminEnabled =
-    typeof row.falPaidAuthorized === 'boolean' ? row.falPaidAuthorized : false;
-
-  resolved.replicatePaidAuthorized = computeEffectivePaid(
-    resolved.replicateAdminEnabled,
-    resolved.freeOnlyMode
-  );
-  resolved.falPaidAuthorized = computeEffectivePaid(
-    resolved.falAdminEnabled,
-    resolved.freeOnlyMode
-  );
-  resolved.replicatePaidSource = 'admin';
-  resolved.falPaidSource = 'admin';
+  resolved.paidGenerationAuthorized = Boolean(row.paidGenerationAuthorized);
 
   return getResolvedSnapshot();
 }
@@ -317,46 +276,32 @@ function resolveRouting(kind = 'image') {
   };
 }
 
-function resolvePaidAuthorized(provider) {
-  const name = String(provider || '').toLowerCase();
-  if (name === 'fal') {
-    return {
-      authorized: resolved.falPaidAuthorized,
-      adminEnabled: resolved.falAdminEnabled,
-      freeOnlyMode: resolved.freeOnlyMode,
-      source: 'admin',
-      sourceLabel: SOURCE_LABEL.admin,
-    };
-  }
+function resolvePaidAuthorized(_provider) {
+  const authorized = Boolean(resolved.paidGenerationAuthorized);
   return {
-    authorized: resolved.replicatePaidAuthorized,
-    adminEnabled: resolved.replicateAdminEnabled,
-    freeOnlyMode: resolved.freeOnlyMode,
+    authorized,
+    adminEnabled: authorized,
+    paidGenerationAuthorized: authorized,
     source: 'admin',
     sourceLabel: SOURCE_LABEL.admin,
   };
 }
 
 function publicPaidStatus() {
-  const replicate = resolvePaidAuthorized('replicate');
-  const fal = resolvePaidAuthorized('fal');
+  const authorized = Boolean(resolved.paidGenerationAuthorized);
   return {
-    freeOnlyMode: resolved.freeOnlyMode,
-    replicateAuthorized: replicate.authorized,
-    falAuthorized: fal.authorized,
-    replicate: {
-      adminEnabled: replicate.adminEnabled,
-      effective: replicate.authorized,
-    },
-    fal: {
-      adminEnabled: fal.adminEnabled,
-      effective: fal.authorized,
-    },
+    paidGenerationAuthorized: authorized,
+    /** @deprecated aliases for older UI/clients */
+    replicateAuthorized: authorized,
+    falAuthorized: authorized,
+    replicate: { adminEnabled: authorized, effective: authorized },
+    fal: { adminEnabled: authorized, effective: authorized },
     autoSwitchPaidProvider: false,
     autoRotateAccounts: false,
+    autoRotateApiKeys: false,
     sourceOfTruth: 'Admin Dashboard',
     note:
-      'Paid usage is controlled only in Admin. Free Only Mode never charges paid balances; verified free/trial credits may still run. Credentials never enable paid flags.',
+      'One Allow Paid Generation toggle. Selected provider + active key only. Balances never invented; keys never auto-rotated.',
   };
 }
 
@@ -410,11 +355,7 @@ function publicRoutingStatus() {
     videoModelSource: video.modelSource,
     imageModelSourceLabel: image.modelSourceLabel,
     videoModelSourceLabel: video.modelSourceLabel,
-    replicatePaidAuthorized: resolved.replicatePaidAuthorized,
-    falPaidAuthorized: resolved.falPaidAuthorized,
-    freeOnlyMode: resolved.freeOnlyMode,
-    replicatePaidSourceLabel: SOURCE_LABEL[resolved.replicatePaidSource],
-    falPaidSourceLabel: SOURCE_LABEL[resolved.falPaidSource],
+    paidGenerationAuthorized: resolved.paidGenerationAuthorized,
     envBootstrapProvider: env.aiProvider,
     appliedImmediately: true,
   };
@@ -431,7 +372,6 @@ module.exports = {
   resolveRouting,
   resolvePaidAuthorized,
   publicPaidStatus,
-  computeEffectivePaid,
   hasCredential,
   publicCredentialStatus,
   publicRoutingStatus,

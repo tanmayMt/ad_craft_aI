@@ -67,37 +67,41 @@ export default function JobResult({ job }) {
   }
 
   return (
-    <div className="rounded-3xl border border-[var(--line)] bg-white/50 p-5 animate-fade-up">
-      <div className="flex flex-wrap items-center gap-2 text-sm mb-3">
+    <div className="flex flex-col gap-4 animate-fade-up">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
         <StatusPill status={view.status} />
-        <span className="text-[var(--muted)]">
-          via <strong className="text-[var(--ink)]">{view.provider}</strong>
+        <span className="text-[var(--muted)] font-mono-ui text-xs">
+          via <strong className="text-[var(--ink)] font-semibold">{view.provider}</strong>
         </span>
         {view.durationSec ? (
-          <span className="text-[var(--muted)]">{view.durationSec}s promo</span>
+          <span className="text-[var(--muted)] font-mono-ui text-xs">{view.durationSec}s</span>
         ) : null}
-        <span className="text-[var(--muted)] truncate max-w-full">{view.model}</span>
+        <span className="text-[var(--muted)] font-mono-ui text-xs truncate max-w-full">
+          {view.model}
+        </span>
       </div>
 
-      <p className="text-sm text-[var(--muted)] mb-4">{view.prompt}</p>
+      <p className="text-sm text-[var(--muted)] leading-relaxed">{view.prompt}</p>
 
       {progress && (
-        <div className="mb-4 rounded-2xl border border-[var(--line)] bg-white/60 px-3 py-2 text-sm">
-          <div className="flex justify-between gap-2 mb-1">
-            <span className="font-medium capitalize">
+        <div className="rounded-xl border border-[var(--borderline)] bg-[var(--canvas)] px-3.5 py-3 text-sm">
+          <div className="flex justify-between gap-2 mb-1.5">
+            <span className="font-medium capitalize text-[var(--ink)]">
               {String(progress.stage || '').replace(/_/g, ' ')}
             </span>
-            <span>{progress.percent ?? 0}%</span>
+            <span className="font-mono-ui text-xs text-[var(--muted)]">
+              {progress.percent ?? 0}%
+            </span>
           </div>
-          <div className="h-2 rounded-full bg-[var(--paper-deep)] overflow-hidden">
+          <div className="h-1.5 rounded-full bg-[var(--recessed)] overflow-hidden">
             <div
-              className="h-full bg-[var(--accent)] transition-all"
+              className="h-full bg-[var(--forest)] transition-all"
               style={{ width: `${Math.min(100, progress.percent || 0)}%` }}
             />
           </div>
           <p className="mt-2 text-xs text-[var(--muted)]">{progress.message}</p>
           {typeof view.providerRequestCount === 'number' && (
-            <p className="mt-1 text-xs text-[var(--muted)]">
+            <p className="mt-1 text-xs text-[var(--muted)] font-mono-ui">
               Provider requests: {view.providerRequestCount}
               {view.estimatedCostUsd != null ? ` · est. $${view.estimatedCostUsd}` : ''}
             </p>
@@ -112,8 +116,10 @@ export default function JobResult({ job }) {
       )}
 
       {scenes.length > 0 && (
-        <div className="mb-4 space-y-3">
-          <p className="text-sm font-medium text-[var(--ink)]">Scenes</p>
+        <div className="space-y-3">
+          <p className="text-xs font-mono-ui uppercase tracking-wider text-[var(--muted)]">
+            Scenes
+          </p>
           <ul className="space-y-3">
             {scenes.map((s) => {
               const url = s.outputUrl;
@@ -121,10 +127,10 @@ export default function JobResult({ job }) {
               return (
                 <li
                   key={s.index}
-                  className="rounded-2xl border border-[var(--line)] bg-white/60 p-3 text-sm"
+                  className="rounded-xl border border-[var(--borderline)] bg-[var(--canvas)] p-3 text-sm"
                 >
                   <div className="flex flex-wrap items-center gap-2 mb-2">
-                    <span className="font-medium">Scene {s.index + 1}</span>
+                    <span className="font-medium text-[var(--ink)]">Scene {s.index + 1}</span>
                     <StatusPill status={s.status} />
                   </div>
                   {s.error ? (
@@ -136,7 +142,7 @@ export default function JobResult({ job }) {
                         src={url}
                         controls
                         playsInline
-                        className="w-full max-h-48 rounded-xl border border-[var(--line)] bg-black"
+                        className="w-full max-h-48 rounded-xl border border-[var(--borderline)] bg-black"
                       />
                       <div className="flex flex-wrap gap-2 text-xs">
                         <button
@@ -144,7 +150,7 @@ export default function JobResult({ job }) {
                           onClick={() =>
                             downloadUrl(url, `adcraft-scene-${view.id}-${s.index + 1}.mp4`)
                           }
-                          className="rounded-full bg-[var(--ink)] text-white px-3 py-1.5 font-medium hover:opacity-90"
+                          className="rounded-full bg-[var(--ink)] text-white px-3 py-1.5 font-semibold hover:opacity-90"
                         >
                           Download scene
                         </button>
@@ -152,7 +158,7 @@ export default function JobResult({ job }) {
                           href={url}
                           target="_blank"
                           rel="noreferrer"
-                          className="rounded-full border border-[var(--line)] px-3 py-1.5 text-[var(--accent)] hover:bg-white/70"
+                          className="rounded-full border border-[var(--borderline)] px-3 py-1.5 text-[var(--forest)] hover:bg-[var(--surface)]"
                         >
                           Preview
                         </a>
@@ -173,7 +179,7 @@ export default function JobResult({ job }) {
       )}
 
       {view.status === 'failed' && (
-        <div className="mb-3 rounded-2xl border border-red-200 bg-red-50/80 px-3 py-2 text-sm text-[var(--danger)]">
+        <div className="rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-2.5 text-sm text-[var(--danger)]">
           <p>{view.error || 'Generation failed'}</p>
           {isCreditFailure && (
             <p className="mt-1 text-xs">
@@ -192,12 +198,12 @@ export default function JobResult({ job }) {
       )}
 
       {showRetry && (
-        <div className="mb-3">
+        <div>
           <button
             type="button"
             disabled={retrying}
             onClick={onRetryScenes}
-            className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-medium hover:bg-white/70 disabled:opacity-60"
+            className="rounded-full border border-[var(--borderline)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold hover:bg-[var(--recessed)] disabled:opacity-60"
           >
             {retrying ? 'Retrying…' : 'Retry Failed Scenes Only'}
           </button>
@@ -212,7 +218,7 @@ export default function JobResult({ job }) {
       )}
 
       {(view.status === 'queued' || view.status === 'processing') && !progress && (
-        <p className="text-sm text-[var(--muted)] animate-pulse-soft mb-3">
+        <p className="text-sm text-[var(--muted)] animate-pulse-soft">
           Generating… status updates automatically.
         </p>
       )}
@@ -221,7 +227,7 @@ export default function JobResult({ job }) {
         <img
           src={mediaUrl}
           alt="Generated product"
-          className="w-full rounded-2xl border border-[var(--line)] object-cover max-h-[480px]"
+          className="w-full rounded-xl border border-[var(--borderline)] object-cover max-h-[480px]"
         />
       )}
 
@@ -230,24 +236,24 @@ export default function JobResult({ job }) {
           src={mediaUrl}
           controls
           playsInline
-          className="w-full rounded-2xl border border-[var(--line)] bg-black max-h-[480px]"
+          className="w-full rounded-xl border border-[var(--borderline)] bg-black max-h-[480px]"
         />
       )}
 
       {mediaUrl && (
-        <div className="mt-4 flex flex-wrap gap-3 text-sm">
+        <div className="flex flex-wrap gap-3 text-sm">
           <button
             type="button"
             onClick={downloadAsset}
-            className="rounded-full bg-[var(--ink)] text-white px-4 py-2 font-medium hover:opacity-90"
+            className="rounded-full bg-[var(--ink)] text-white px-4 py-2 font-semibold hover:opacity-90"
           >
-            Download MP4
+            {view.type === 'video' ? 'Download MP4' : 'Download image'}
           </button>
           <a
             href={mediaUrl}
             target="_blank"
             rel="noreferrer"
-            className="rounded-full border border-[var(--line)] px-4 py-2 text-[var(--accent)] hover:bg-white/70"
+            className="rounded-full border border-[var(--borderline)] px-4 py-2 text-[var(--forest)] hover:bg-[var(--recessed)]"
           >
             Open preview
           </a>
@@ -262,13 +268,13 @@ function StatusPill({ status }) {
     queued: 'bg-amber-100 text-amber-900',
     pending: 'bg-amber-100 text-amber-900',
     processing: 'bg-sky-100 text-sky-900',
-    succeeded: 'bg-emerald-100 text-emerald-900',
+    succeeded: 'bg-[var(--forest-tint)] text-[var(--forest)]',
     failed: 'bg-red-100 text-red-900',
     canceled: 'bg-zinc-100 text-zinc-700',
   };
   return (
     <span
-      className={`rounded-full px-2.5 py-1 text-xs font-semibold uppercase tracking-wide ${
+      className={`rounded-full px-2.5 py-1 text-xs font-semibold uppercase tracking-wide font-mono-ui ${
         colors[status] || colors.queued
       }`}
     >

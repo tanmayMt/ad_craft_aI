@@ -1,25 +1,16 @@
 'use strict';
 
-/**
- * Paid-provider gate is Admin-controlled (Free Only + per-provider preference).
- * Free Only blocks *paid* spend; free/trial use is gated separately via freeCredits.
- */
 describe('admin paid authorization policy', () => {
-  function canRunPaid({ freeOnlyMode, adminEnabled }) {
-    if (freeOnlyMode) return false;
-    return adminEnabled === true;
+  function canRunPaid({ paidGenerationAuthorized }) {
+    return paidGenerationAuthorized === true;
   }
 
-  it('blocks paid spend when Free Only Mode is on', () => {
-    expect(canRunPaid({ freeOnlyMode: true, adminEnabled: true })).toBe(false);
+  it('allows paid only when Admin toggle is on', () => {
+    expect(canRunPaid({ paidGenerationAuthorized: true })).toBe(true);
   });
 
-  it('allows paid only when Admin enabled and Free Only off', () => {
-    expect(canRunPaid({ freeOnlyMode: false, adminEnabled: true })).toBe(true);
-  });
-
-  it('blocks paid when Admin preference is off', () => {
-    expect(canRunPaid({ freeOnlyMode: false, adminEnabled: false })).toBe(false);
+  it('blocks paid when Admin toggle is off', () => {
+    expect(canRunPaid({ paidGenerationAuthorized: false })).toBe(false);
   });
 });
 

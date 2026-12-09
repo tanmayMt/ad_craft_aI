@@ -36,8 +36,7 @@ async function ensureSettings() {
       falApiKey: null,
       imageProvider: env.aiProvider || 'replicate',
       videoProvider: env.aiProvider || 'replicate',
-      replicatePaidAuthorized: Boolean(env.replicatePaidAuthorized),
-      falPaidAuthorized: Boolean(env.falPaidAuthorized),
+      paidGenerationAuthorized: false,
     },
   });
   applySettingsRow(created);
@@ -87,8 +86,7 @@ async function getPublicSettings() {
     activeVideoModelId: runtime.videoModelId,
     imageProviderSource: runtime.imageProviderSource,
     videoProviderSource: runtime.videoProviderSource,
-    replicatePaidAuthorized: runtime.replicatePaidAuthorized,
-    falPaidAuthorized: runtime.falPaidAuthorized,
+    paidGenerationAuthorized: runtime.paidGenerationAuthorized,
     activeProvider: runtime.videoProvider || runtime.imageProvider,
     autoRotateAccounts: false,
     autoSwitchPaidProvider: false,

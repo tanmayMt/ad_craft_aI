@@ -193,12 +193,9 @@ async function providerMeta(_req, res) {
       image: caps.imageModel,
       video: caps.videoModel,
     },
-    paidAuthorized:
-      caps.videoProvider === 'fal'
-        ? runtime.falPaidAuthorized
-        : runtime.replicatePaidAuthorized,
+    paidAuthorized: Boolean(runtime.paidGenerationAuthorized),
     paid: caps.paidAuthorized,
-    freeOnlyMode: Boolean(caps.freeOnlyMode || runtime.freeOnlyMode),
+    paidGenerationAuthorized: Boolean(runtime.paidGenerationAuthorized),
     freeCredits: caps.freeCredits || null,
     video: {
       ...caps.video,
@@ -254,7 +251,7 @@ async function estimatePromo(req, res) {
       },
       activeProvider: caps.videoProvider,
       videoModel,
-      paidAuthorized: runtime.replicatePaidAuthorized,
+      paidAuthorized: runtime.paidGenerationAuthorized,
     });
   }
 

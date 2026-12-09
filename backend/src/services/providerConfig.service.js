@@ -222,9 +222,7 @@ async function getProviderDashboard() {
       videoProvider: runtime.videoProvider,
       imageModelId: runtime.imageModelId,
       videoModelId: runtime.videoModelId,
-      replicatePaidAuthorized: runtime.replicatePaidAuthorized,
-      falPaidAuthorized: runtime.falPaidAuthorized,
-      freeOnlyMode: runtime.freeOnlyMode,
+      paidGenerationAuthorized: runtime.paidGenerationAuthorized,
       appliedImmediately: true,
     },
     secrets: {
@@ -455,20 +453,7 @@ async function assertModelActivatable(provider, modelId, kind) {
     throw new AppError(`Model "${modelId}" is disabled.`, 400, 'MODEL_DISABLED');
   }
 
-  const pricing = row.pricing || {};
-  if (pricing.paid !== false) {
-    const { resolvePaidAuthorized } = require('../config/configResolver');
-    const paid = resolvePaidAuthorized(provider);
-    // Free Only Mode does not block selecting normally-paid models — generation
-    // is gated at request time against verified free/trial credits only.
-    if (!paid.freeOnlyMode && !paid.authorized) {
-      throw new AppError(
-        `Paid ${provider} usage is disabled. Enable it in Admin → AI Providers, or turn on Free Only Mode to use verified free/trial credits only.`,
-        403,
-        'PAID_NOT_AUTHORIZED'
-      );
-    }
-  }
+  // Model activation is always allowed; generation billing is gated at request time.
   return row;
 }
 
@@ -546,15 +531,18 @@ async function updateRouting(patch, adminUserId) {
 
   data.providerModelPrefs = prefs;
 
-  // Paid flags: Admin Dashboard is the sole runtime authority (not .env).
-  if (typeof patch.replicatePaidAuthorized === 'boolean') {
-    data.replicatePaidAuthorized = Boolean(patch.replicatePaidAuthorized);
+  if (typeof patch.paidGenerationAuthorized === 'boolean') {
+    data.paidGenerationAuthorized = Boolean(patch.paidGenerationAuthorized);
   }
-  if (typeof patch.falPaidAuthorized === 'boolean') {
-    data.falPaidAuthorized = Boolean(patch.falPaidAuthorized);
-  }
-  if (typeof patch.freeOnlyMode === 'boolean') {
-    data.freeOnlyMode = Boolean(patch.freeOnlyMode);
+  // Legacy per-provider / mode fields → single toggle
+  if (
+    typeof patch.paidGenerationAuthorized !== 'boolean' &&
+    (typeof patch.replicatePaidAuthorized === 'boolean' ||
+      typeof patch.falPaidAuthorized === 'boolean')
+  ) {
+    data.paidGenerationAuthorized = Boolean(
+      patch.replicatePaidAuthorized || patch.falPaidAuthorized
+    );
   }
 
   if (
@@ -610,11 +598,7 @@ async function updateRouting(patch, adminUserId) {
       activeImageModelId: updated.activeImageModelId,
       activeVideoModelId: updated.activeVideoModelId,
       providerModelPrefs: prefs,
-      replicatePaidAuthorized: updated.replicatePaidAuthorized,
-      falPaidAuthorized: updated.falPaidAuthorized,
-      freeOnlyMode: updated.freeOnlyMode,
-      effectiveReplicatePaid: runtime.replicatePaidAuthorized,
-      effectiveFalPaid: runtime.falPaidAuthorized,
+      paidGenerationAuthorized: updated.paidGenerationAuthorized,
     },
   });
 
@@ -815,12 +799,10 @@ async function getPublicGenerationCapabilities() {
   const multiScene = Boolean(caps.multiScenePromo) && !seedance;
 
   let freeCredits = null;
-  if (runtime.freeOnlyMode) {
-    try {
-      freeCredits = await getAllCreditStatuses();
-    } catch {
-      freeCredits = null;
-    }
+  try {
+    freeCredits = await getAllCreditStatuses();
+  } catch {
+    freeCredits = null;
   }
 
   return {
@@ -850,11 +832,11 @@ async function getPublicGenerationCapabilities() {
       pricing: video.pricing,
     },
     paidAuthorized: {
-      replicate: runtime.replicatePaidAuthorized,
-      fal: runtime.falPaidAuthorized,
-      freeOnlyMode: runtime.freeOnlyMode,
+      paidGenerationAuthorized: runtime.paidGenerationAuthorized,
+      replicate: runtime.paidGenerationAuthorized,
+      fal: runtime.paidGenerationAuthorized,
     },
-    freeOnlyMode: runtime.freeOnlyMode,
+    paidGenerationAuthorized: runtime.paidGenerationAuthorized,
     freeCredits,
   };
 }

@@ -23,7 +23,7 @@ REPLICATE_IMAGE_MODEL=black-forest-labs/flux-kontext-pro
 REPLICATE_VIDEO_MODEL=bytedance/seedance-2.5
 ```
 
-Both image and video use the **same** Replicate token. Official model input schemas are validated before submit. Insufficient credits and API errors are surfaced to the client — never replaced with mock media, and never auto-switched to fal.ai. **Paid usage and Free Only Mode are controlled only in Admin** (explicit confirmation required).
+Both image and video use the **same** Replicate token. Official model input schemas are validated before submit. Insufficient credits and API errors are surfaced to the client — never replaced with mock media, and never auto-switched to fal.ai. **Allow Paid Generation** is a single Admin toggle (confirmed once when enabling).
 
 ### Seedance 2.5 video (4–30s, single request)
 
@@ -47,10 +47,10 @@ Initial configuration uses **Replicate**. fal.ai can be activated without modify
 - API keys only on the backend
 - Generation limits to control spend
 - **Never** auto-switches providers or enables paid usage
-- **Never** runs paid jobs unless Admin has authorized the provider and Free Only Mode is off
-- Free Only Mode uses free/trial credits without enabling paid flags (never invents balances; never spends detected fal prepaid)
+- **Never** runs chargeable jobs unless Admin has enabled Allow Paid Generation
+- When paid is off, only free/trial paths that cannot charge (never invents balances)
 - **Never** returns hardcoded or fake AI results
-- Admin **AI Management** dashboard is the source of truth for providers, models, paid flags, Free Only Mode, credentials, and limits (applies immediately, no restart); see [docs/PROVIDER_CONFIGURATION.md](docs/PROVIDER_CONFIGURATION.md)
+- Admin **AI Management** dashboard is the source of truth for providers, models, paid generation, credentials, and limits (applies immediately, no restart); see [docs/PROVIDER_CONFIGURATION.md](docs/PROVIDER_CONFIGURATION.md)
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for diagrams and contracts.
 
@@ -183,4 +183,4 @@ ad_craft_aI/
 
 - Never put `REPLICATE_API_TOKEN`, `FAL_KEY`, or Cloudinary secrets in the frontend or commit them to git.
 - Set a strong `JWT_SECRET` outside local development.
-- Enable paid fal / Replicate usage only via Admin after explicit confirmation; Free Only Mode uses verified free/trial credits only and never charges paid balances.
+- Enable Allow Paid Generation only via Admin after explicit confirmation; keys are never auto-rotated.
