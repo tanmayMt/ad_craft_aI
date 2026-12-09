@@ -433,9 +433,61 @@ async function listJobs(userId, { limit = 20, type } = {}) {
   return jobs.map((j) => toPublicJob(j, j.scenes));
 }
 
+/**
+ * Admin: all users' generation jobs (sticky provider/model preserved).
+ */
+async function listAllJobsForAdmin({
+  limit = 40,
+  offset = 0,
+  type,
+  status,
+  userId,
+} = {}) {
+  const take = Math.min(Math.max(Number(limit) || 40, 1), 100);
+  const skip = Math.max(Number(offset) || 0, 0);
+  const where = {
+    ...(type ? { type: String(type) } : {}),
+    ...(status ? { status: String(status) } : {}),
+    ...(userId ? { userId: String(userId) } : {}),
+  };
+
+  const [total, jobs] = await Promise.all([
+    prisma.generationJob.count({ where }),
+    prisma.generationJob.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take,
+      skip,
+      include: {
+        scenes: { orderBy: { index: 'asc' } },
+        user: { select: { id: true, email: true, name: true, role: true } },
+      },
+    }),
+  ]);
+
+  return {
+    total,
+    limit: take,
+    offset: skip,
+    jobs: jobs.map((j) => ({
+      ...toPublicJob(j, j.scenes),
+      userId: j.userId,
+      user: j.user
+        ? {
+            id: j.user.id,
+            email: j.user.email,
+            name: j.user.name || '',
+            role: j.user.role,
+          }
+        : null,
+    })),
+  };
+}
+
 module.exports = {
   createGenerationJob,
   refreshJobStatus,
   getJob,
   listJobs,
+  listAllJobsForAdmin,
 };

@@ -15,6 +15,7 @@ router.get('/usage-dashboard', asyncHandler(admin.dashboard));
 router.post('/usage-dashboard/sync', asyncHandler(admin.syncProvider));
 router.get('/users', asyncHandler(admin.listUsers));
 router.patch('/users/:userId/limits', asyncHandler(admin.patchUserLimits));
+router.get('/generations', asyncHandler(admin.listGenerations));
 
 // AI Provider & Model Configuration
 router.get('/providers', asyncHandler(admin.providersDashboard));

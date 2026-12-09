@@ -3,7 +3,8 @@ import {
   Sparkles,
   Clapperboard,
   History,
-  Shield,
+  Activity,
+  LayoutDashboard,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -13,7 +14,19 @@ import {
 const NAV_ITEMS = [
   { to: '/', label: 'Studio', icon: Clapperboard, end: true },
   { to: '/history', label: 'History', icon: History },
-  { to: '/admin', label: 'Admin', icon: Shield, adminOnly: true },
+  {
+    to: '/admin/history',
+    label: 'Generation Activity',
+    icon: Activity,
+    adminOnly: true,
+  },
+  {
+    to: '/admin',
+    label: 'Admin Console',
+    icon: LayoutDashboard,
+    adminOnly: true,
+    end: true,
+  },
 ];
 
 function initials(user) {

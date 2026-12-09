@@ -1,7 +1,7 @@
 import { retryPromoScenes } from '../services/generationService';
 import { useState } from 'react';
 
-export default function JobResult({ job }) {
+export default function JobResult({ job, adminView = false }) {
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState('');
   const [localJob, setLocalJob] = useState(null);
@@ -19,10 +19,12 @@ export default function JobResult({ job }) {
     (s) => s.status !== 'succeeded' || !s.outputUrl
   );
   const showRetry =
+    !adminView &&
     view.videoMode === 'promo' &&
     (view.canRetryFailedScenes ||
       (view.status === 'failed' && incompleteScenes.length > 0) ||
       failedScenes.length > 0);
+  const owner = view.user;
   const isCreditFailure =
     progress?.errorCode === 'INSUFFICIENT_CREDITS' ||
     progress?.stage === 'insufficient_credits' ||
@@ -68,6 +70,29 @@ export default function JobResult({ job }) {
 
   return (
     <div className="flex flex-col gap-4 animate-fade-up">
+      {adminView && owner ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--borderline)]">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-[var(--ink)] truncate">
+              {owner.name || 'User'}
+            </div>
+            <div className="font-mono-ui text-[11px] text-[var(--muted)] truncate">
+              {owner.email}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="px-2 py-0.5 rounded-full bg-[var(--recessed)] border border-[var(--borderline)] font-mono-ui text-[10px] uppercase text-[var(--muted)]">
+              {view.type}
+            </span>
+            {view.createdAt ? (
+              <span className="font-mono-ui text-[10px] text-[var(--muted)]">
+                {new Date(view.createdAt).toLocaleString()}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <StatusPill status={view.status} />
         <span className="text-[var(--muted)] font-mono-ui text-xs">

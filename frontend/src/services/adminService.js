@@ -130,3 +130,17 @@ export async function revealApiKey(id, password) {
   const { data } = await api.post(`/admin/api-keys/${id}/reveal`, { password });
   return data.data.revealed;
 }
+
+/** Admin: all users' generation jobs (real sticky provider/model data). */
+export async function listAdminGenerations({
+  type,
+  status,
+  userId,
+  limit = 40,
+  offset = 0,
+} = {}) {
+  const { data } = await api.get('/admin/generations', {
+    params: { type, status, userId, limit, offset },
+  });
+  return data.data;
+}

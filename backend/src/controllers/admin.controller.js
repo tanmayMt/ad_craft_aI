@@ -38,6 +38,7 @@ const {
   testApiKey,
   revealApiKey,
 } = require('../services/apiKeys.service');
+const { listAllJobsForAdmin } = require('../services/generation.service');
 
 const updateSchema = z
   .object({
@@ -264,6 +265,24 @@ async function revealStoredApiKey(req, res) {
   return ok(res, { revealed });
 }
 
+async function listGenerations(req, res) {
+  const typeRaw = req.query.type ? String(req.query.type) : undefined;
+  const status = req.query.status ? String(req.query.status) : undefined;
+  const userId = req.query.userId ? String(req.query.userId) : undefined;
+  const limit = req.query.limit ? Number(req.query.limit) : 40;
+  const offset = req.query.offset ? Number(req.query.offset) : 0;
+  const type = ['image', 'video'].includes(typeRaw) ? typeRaw : undefined;
+
+  const result = await listAllJobsForAdmin({
+    type,
+    status,
+    userId,
+    limit,
+    offset,
+  });
+  return ok(res, result);
+}
+
 module.exports = {
   getSettings,
   patchSettings,
@@ -291,4 +310,5 @@ module.exports = {
   removeApiKey,
   testStoredApiKey,
   revealStoredApiKey,
+  listGenerations,
 };
