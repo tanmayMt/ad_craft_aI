@@ -1,72 +1,83 @@
-import { NavLink, Outlet } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Outlet, useNavigate } from 'react-router-dom';
+import { Menu, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import AppSidebar from '../components/AppSidebar';
 
-function navClass({ isActive }) {
-  return [
-    'nav-pill px-3 py-1.5 sm:px-3.5 rounded-full text-sm font-medium transition-colors whitespace-nowrap',
-    isActive ? 'is-active' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
+const COLLAPSE_KEY = 'adcraft_sidebar_collapsed';
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(COLLAPSE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  }, [collapsed]);
+
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sidebarOpen]);
+
+  function onLogout() {
+    logout();
+    navigate('/login');
+  }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--canvas)] text-[var(--ink)] overflow-x-hidden">
-      <header className="bg-[var(--surface)] border-b border-[var(--borderline)] sticky top-0 z-20">
-        <div className="app-shell py-3 sm:py-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <NavLink to="/" className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink">
-            <div className="w-8 h-8 rounded-lg bg-[var(--forest)] text-white flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4" aria-hidden />
+    <div className="flex h-dvh w-full overflow-hidden bg-[var(--canvas)] text-[var(--ink)]">
+      <AppSidebar
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        collapsed={collapsed}
+        onToggleCollapse={() => setCollapsed((v) => !v)}
+        user={user}
+        onLogout={onLogout}
+      />
+
+      <div className="relative z-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Compact top bar — mobile menu + brand; desktop keeps content-first */}
+        <header className="flex items-center gap-3 border-b border-[var(--borderline)] bg-[var(--surface)] px-3 py-2.5 sm:px-4 lg:hidden shrink-0">
+          <button
+            type="button"
+            aria-label="Open navigation"
+            onClick={() => setSidebarOpen(true)}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--borderline)] text-[var(--ink)] hover:bg-[var(--recessed)] transition-colors"
+          >
+            <Menu className="w-4 h-4" aria-hidden />
+          </button>
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="w-7 h-7 rounded-md bg-[var(--forest)] text-white flex items-center justify-center shrink-0">
+              <Sparkles className="w-3.5 h-3.5" aria-hidden />
             </div>
-            <span className="font-[family-name:var(--font-display)] text-xl sm:text-2xl tracking-tight leading-none truncate">
+            <span className="font-[family-name:var(--font-display)] text-lg tracking-tight leading-none truncate">
               AdCraft AI
             </span>
-            <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-mono-ui bg-[var(--recessed)] text-[var(--muted)] border border-[var(--borderline)] shrink-0">
-              STUDIO v2
-            </span>
-          </NavLink>
-
-          <nav
-            aria-label="Primary navigation"
-            className="order-3 w-full sm:order-none sm:w-auto flex items-center justify-center sm:justify-start gap-1 sm:gap-2 overflow-x-auto"
-          >
-            <NavLink to="/" end className={navClass}>
-              Studio
-            </NavLink>
-            <NavLink to="/history" className={navClass}>
-              History
-            </NavLink>
-            {user?.role === 'admin' && (
-              <NavLink to="/admin" className={navClass}>
-                Admin
-              </NavLink>
-            )}
-          </nav>
-
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0 ml-auto sm:ml-0">
-            <span className="hidden md:inline-block text-xs font-mono-ui text-[var(--muted)] truncate max-w-[12rem] lg:max-w-[18rem] xl:max-w-[22rem]">
-              {user?.email}
-            </span>
-            <button
-              type="button"
-              onClick={logout}
-              className="px-3 sm:px-3.5 py-1.5 rounded-full border border-[var(--borderline)] bg-[var(--surface)] hover:bg-[var(--recessed)] text-[var(--ink)] text-xs font-semibold transition-colors shrink-0"
-            >
-              Sign out
-            </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="flex-1 w-full min-w-0">
-        <div className="app-shell py-[var(--page-y)]">
-          <Outlet />
-        </div>
-      </main>
+        <main className="relative z-0 flex w-full min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+          <div className="app-shell py-[var(--page-y)] w-full min-w-0">
+            <Outlet />
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

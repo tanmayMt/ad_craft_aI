@@ -81,24 +81,62 @@ a {
   text-decoration: none;
 }
 
-/* Header nav pills — explicit contrast so active label stays readable */
-.nav-pill {
-  color: var(--muted);
+/* Sidebar navigation — StockPulse-style rail with AdCraft tokens */
+.sidebar-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  border-radius: 0.75rem;
+  padding-block: 0.55rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--muted) !important;
   background-color: transparent;
+  border: 1px solid transparent;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+  position: relative;
 }
-.nav-pill:hover {
-  color: var(--ink);
+.sidebar-nav-link:hover {
+  color: var(--ink) !important;
   background-color: var(--recessed);
 }
-.nav-pill[aria-current='page'],
-.nav-pill.is-active {
-  color: #ffffff;
-  background-color: var(--ink);
+.sidebar-nav-link[aria-current='page'],
+.sidebar-nav-link.is-active {
+  color: var(--forest) !important;
+  background-color: var(--forest-tint);
+  border-color: color-mix(in srgb, var(--forest) 18%, transparent);
+  font-weight: 600;
 }
-.nav-pill[aria-current='page']:hover,
-.nav-pill.is-active:hover {
-  color: #ffffff;
-  background-color: var(--ink);
+.sidebar-nav-link[aria-current='page']::before,
+.sidebar-nav-link.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--forest);
+}
+
+aside[data-collapsed='true'] .sidebar-nav-link[aria-current='page']::before,
+aside[data-collapsed='true'] .sidebar-nav-link.is-active::before {
+  display: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 button,

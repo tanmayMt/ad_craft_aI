@@ -646,7 +646,7 @@ export default function StudioPage() {
       </div>
 
       {/* Right column — Result */}
-      <aside className="lg:col-span-5 flex flex-col gap-4 sm:gap-5 lg:sticky lg:top-24 min-w-0">
+      <aside className="lg:col-span-5 flex flex-col gap-4 sm:gap-5 lg:sticky lg:top-4 min-w-0">
         <div className="bg-[var(--surface)] border border-[var(--borderline)] rounded-2xl p-4 sm:p-5 lg:p-6 flex flex-col gap-4 sm:gap-5 shadow-sm min-w-0">
           <header className="flex flex-wrap items-center justify-between pb-3 border-b border-[var(--borderline)] gap-3">
             <h2 className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl text-[var(--ink)] leading-none">
