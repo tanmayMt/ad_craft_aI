@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import PasswordInput from '../components/PasswordInput';
+import ThemeToggle from '../components/ThemeToggle';
 
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -34,11 +35,14 @@ export default function LoginPage() {
         onSubmit={onSubmit}
         className="w-full max-w-md animate-fade-up rounded-2xl border border-[var(--borderline)] bg-[var(--surface)] p-6 sm:p-8 shadow-sm"
       >
-        <div className="flex items-center gap-2.5 mb-5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--borderline)] bg-[var(--recessed)]">
-            <Sparkles className="w-4 h-4" aria-hidden />
+        <div className="flex items-center justify-between gap-2.5 mb-5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--borderline)] bg-[var(--recessed)]">
+              <Sparkles className="w-4 h-4" aria-hidden />
+            </div>
+            <span className="text-sm font-semibold tracking-tight">AdCraft AI</span>
           </div>
-          <span className="text-sm font-semibold tracking-tight">AdCraft AI</span>
+          <ThemeToggle />
         </div>
         <h1 className="text-3xl font-semibold tracking-tight mb-2 text-[var(--ink)]">
           Welcome back

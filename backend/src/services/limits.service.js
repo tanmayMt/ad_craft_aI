@@ -3,6 +3,7 @@
 const { prisma } = require('../config/db');
 const { runtime } = require('../config/runtime');
 const { AppError } = require('../utils/AppError');
+const { adminExemptFromUserLimits } = require('./adminAccess.service');
 const {
   dailyKeyInTimezone,
   monthlyKeyInTimezone,
@@ -119,14 +120,16 @@ async function reserveQuota(userId, type) {
       ? global.imageCount + global.imageReserved
       : global.videoCount + global.videoReserved;
 
-  if (dailyUsed >= dailyLimit) {
+  const adminExempt = await adminExemptFromUserLimits(userId);
+
+  if (!adminExempt && dailyUsed >= dailyLimit) {
     throw new AppError(
       `Daily ${type} limit reached (${dailyUsed}/${dailyLimit}). Resets at midnight (${runtime.usageTimezone}). Application limit — not a provider credit error.`,
       429,
       'APP_DAILY_LIMIT'
     );
   }
-  if (monthlyUsed >= monthlyLimit) {
+  if (!adminExempt && monthlyUsed >= monthlyLimit) {
     throw new AppError(
       `Monthly ${type} limit reached (${monthlyUsed}/${monthlyLimit}). Application limit.`,
       429,
@@ -147,7 +150,7 @@ async function reserveQuota(userId, type) {
       status: { in: ['queued', 'processing'] },
     },
   });
-  if (active >= runtime.maxConcurrentPerUser) {
+  if (!adminExempt && active >= runtime.maxConcurrentPerUser) {
     throw new AppError(
       `Too many active jobs (max ${runtime.maxConcurrentPerUser}).`,
       429,

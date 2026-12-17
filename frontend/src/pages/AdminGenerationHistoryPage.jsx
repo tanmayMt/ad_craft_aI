@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { isAdminRole } from '../utils/adminRole';
 import { listAdminUsers } from '../services/adminService';
 import GenerationHistoryTab from '../components/admin/GenerationHistoryTab';
 
@@ -15,7 +16,7 @@ export default function AdminGenerationHistoryPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (user?.role !== 'admin') return;
+    if (!isAdminRole(user?.role)) return;
     setLoading(true);
     listAdminUsers()
       .then(setUsers)
@@ -23,7 +24,7 @@ export default function AdminGenerationHistoryPage() {
       .finally(() => setLoading(false));
   }, [user]);
 
-  if (user?.role !== 'admin') return <Navigate to="/" replace />;
+  if (!isAdminRole(user?.role)) return <Navigate to="/" replace />;
 
   return (
     <div className="animate-fade-up flex flex-col gap-5 sm:gap-6 w-full min-w-0">

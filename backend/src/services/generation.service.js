@@ -14,6 +14,7 @@ const { estimateCostUsd, estimateVideoCostUsd } = require('../config/runtime');
 const { pauseForInsufficientCredits } = require('./settings.service');
 const { resolveAuthorizedGeneration, assertGenerationAllowed } = require('./paidAuth.service');
 const { reserveJobCredits, settleJobCredits } = require('./jobCredits.service');
+const { logAdminGeneration } = require('./adminAccess.service');
 const { uploadFromUrl } = require('./cloudinary.service');
 const { isCloudinaryConfigured } = require('../config/cloudinary');
 
@@ -46,22 +47,30 @@ async function createGenerationJob({
     throw new AppError('type must be image or video', 400, 'VALIDATION_ERROR');
   }
 
-  let auth = await resolveAuthorizedGeneration(type);
+  let auth;
   if (providerOverride || modelOverride) {
-    const providerName = String(providerOverride || auth.provider).toLowerCase();
-    const modelId = String(modelOverride || auth.modelId);
+    const base = await resolveAuthorizedGeneration(type).catch((err) => {
+      if (!providerOverride) throw err;
+      return { provider: providerOverride, modelId: modelOverride, mode: null };
+    });
+    const providerName = String(providerOverride || base.provider).toLowerCase();
+    const modelId = String(modelOverride || base.modelId);
     const modelRow = await prisma.aiModelConfig.findUnique({
       where: { provider_modelId: { provider: providerName, modelId } },
     });
+    if (modelRow && !modelRow.enabled) {
+      throw new AppError('Selected model is not enabled. No other provider was substituted.', 409, 'MODEL_DISABLED');
+    }
     const allowed = await assertGenerationAllowed(providerName, modelRow);
     auth = {
-      ...auth,
       provider: providerName,
       modelId,
-      mode: allowed.mode || auth.mode,
+      mode: allowed.mode || base.mode,
       fallbackUsed: false,
       fallbackFrom: null,
     };
+  } else {
+    auth = await resolveAuthorizedGeneration(type);
   }
   const provider = getProvider(auth.provider);
   const model = auth.modelId;
@@ -160,6 +169,15 @@ async function createGenerationJob({
       type === 'video' ? (enableAudio ? 'video_audio' : 'image_to_video') : 'image_edit'
     );
     creditsHeld = true;
+    await logAdminGeneration({
+      userId,
+      capability: type === 'video' ? (enableAudio ? 'video_audio' : 'image_to_video') : 'image_generation',
+      provider: provider.name,
+      model,
+      jobId: job.id,
+      estimatedCostUsd,
+      outcome: 'started',
+    });
     const input =
       type === 'image'
         ? {
@@ -261,6 +279,15 @@ async function createGenerationJob({
     if (creditsHeld && job.status === 'succeeded') {
       await settleJobCredits(job, 'succeeded');
       creditsHeld = false;
+      await logAdminGeneration({
+        userId,
+        capability: type === 'video' ? (enableAudio ? 'video_audio' : 'image_to_video') : 'image_generation',
+        provider: provider.name,
+        model: job.model,
+        jobId: job.id,
+        estimatedCostUsd: job.estimatedCostUsd,
+        outcome: 'succeeded',
+      });
     }
   } catch (err) {
     const mapped = mapProviderError(err, provider.name);
@@ -275,6 +302,15 @@ async function createGenerationJob({
     if (mapped.code === 'INSUFFICIENT_CREDITS') {
       await pauseForInsufficientCredits(mapped.message, { jobId: job.id });
     }
+    await logAdminGeneration({
+      userId,
+      capability: type === 'video' ? (enableAudio ? 'video_audio' : 'image_to_video') : 'image_generation',
+      provider: provider.name,
+      model,
+      jobId: job.id,
+      estimatedCostUsd,
+      outcome: 'failed',
+    });
     job = await prisma.generationJob.update({
       where: { id: job.id },
       data: {

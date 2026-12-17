@@ -43,7 +43,8 @@ async function requireAuth(req, _res, next) {
 }
 
 function requireAdmin(req, _res, next) {
-  if (!req.user || req.user.role !== 'admin') {
+  const { isAdminRole } = require('../services/adminAccess.service');
+  if (!req.user || !isAdminRole(req.user.role)) {
     return next(new AppError('Admin access required', 403, 'FORBIDDEN'));
   }
   next();

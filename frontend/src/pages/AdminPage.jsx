@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { isAdminRole } from '../utils/adminRole';
 import {
   getUsageDashboard,
   syncUsageDashboard,
@@ -88,14 +89,14 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
-    if (user?.role !== 'admin') return;
+    if (!isAdminRole(user?.role)) return;
     setLoading(true);
     load()
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, [user, load]);
 
-  if (user?.role !== 'admin') return <Navigate to="/" replace />;
+  if (!isAdminRole(user?.role)) return <Navigate to="/" replace />;
 
   function flashOk(m) {
     setMessage(m);
@@ -170,6 +171,12 @@ export default function AdminPage() {
           Configure providers, models, keys, and usage limits without editing environment files.
           Existing jobs keep their original provider and model.
         </p>
+        <Link
+          to="/admin/studio"
+          className="inline-flex w-fit items-center rounded-full border border-[var(--borderline)] bg-[var(--surface)] px-4 py-2 text-sm font-medium text-[var(--ink)] hover:bg-[var(--recessed)]"
+        >
+          Open Admin AI Studio
+        </Link>
       </section>
 
       {error && (
@@ -200,7 +207,7 @@ export default function AdminPage() {
                 onClick={() => setTab(t.id)}
                 className={`whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition ${
                   active
-                    ? 'bg-[var(--ink)] text-white shadow-sm'
+                    ? 'admin-tab-active shadow-sm'
                     : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--recessed)]'
                 }`}
               >

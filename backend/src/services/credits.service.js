@@ -3,6 +3,7 @@
 const { prisma } = require('../config/db');
 const { AppError } = require('../utils/AppError');
 const { DEFAULT_CREDIT_COSTS } = require('../config/capabilities');
+const { adminExemptFromUserLimits } = require('./adminAccess.service');
 
 const FREE_SIGNUP_CREDITS = 10;
 
@@ -30,7 +31,13 @@ async function getWallet(userId) {
     },
   });
   if (!user) throw new AppError('User not found', 404, 'NOT_FOUND');
+  const role = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true },
+  });
+  const { isAdminRole } = require('./adminAccess.service');
   return {
+    adminExempt: isAdminRole(role?.role),
     balance: wallet.balance,
     reserved: wallet.reserved,
     available: wallet.balance,
@@ -114,6 +121,10 @@ async function reserveCredits({ userId, amount, jobId, idempotencyKey, note }) {
     throw new AppError('Credit reservation must be a non-negative integer', 400, 'VALIDATION_ERROR');
   }
   if (amount === 0) return { reserved: 0 };
+  if (await adminExemptFromUserLimits(userId)) {
+    await ensureWallet(userId);
+    return { reserved: 0, exempt: true, amount };
+  }
   await ensureSignupGrant(userId);
   return prisma.$transaction(async (tx) => {
     const prior = await tx.creditReservation.findUnique({ where: { idempotencyKey } });
@@ -170,6 +181,26 @@ async function captureCredits({ userId, amount, jobId, idempotencyKey, note }) {
     throw new AppError('Credit capture must be a non-negative integer', 400, 'VALIDATION_ERROR');
   }
   if (amount === 0) return { captured: 0 };
+  if (await adminExemptFromUserLimits(userId)) {
+    const captureTxnKey = `txn:${idempotencyKey}`;
+    const prior = await prisma.creditTransaction.findUnique({ where: { idempotencyKey: captureTxnKey } });
+    if (prior) return prior;
+    const wallet = await ensureWallet(userId);
+    return prisma.creditTransaction.create({
+      data: {
+        userId,
+        type: 'capture',
+        amount: 0,
+        reservedDelta: 0,
+        balanceAfter: wallet.balance,
+        reservedAfter: wallet.reserved,
+        referenceType: jobId ? 'job' : 'request',
+        referenceId: jobId || null,
+        idempotencyKey: captureTxnKey,
+        note: note || 'Admin generation recorded without charging the user credit wallet',
+      },
+    });
+  }
   return prisma.$transaction(async (tx) => {
     const reserveKey = idempotencyKey.replace(/^capture:/, 'reserve:');
     const reservation =
@@ -225,6 +256,9 @@ async function releaseCredits({ userId, amount, jobId, idempotencyKey, note, typ
     throw new AppError('Credit release must be a non-negative integer', 400, 'VALIDATION_ERROR');
   }
   if (amount === 0) return { released: 0 };
+  if (await adminExemptFromUserLimits(userId)) {
+    return { released: 0, exempt: true };
+  }
   return prisma.$transaction(async (tx) => {
     const reserveKey = idempotencyKey.replace(/^(release|refund):/, 'reserve:');
     const reservation = await tx.creditReservation.findUnique({ where: { idempotencyKey: reserveKey } });

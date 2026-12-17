@@ -5,10 +5,13 @@ import {
   MoreHorizontal,
   Pencil,
   RefreshCw,
+  Square,
   ThumbsDown,
   ThumbsUp,
   Video,
 } from 'lucide-react';
+import ResponseLoader from './ResponseLoader';
+import { loadingLabel, mediaSkeletonKind } from '../utils/responseStatus';
 
 function mediaFromMessage(msg) {
   const attachments = msg.metadata?.attachments || [];
@@ -21,18 +24,24 @@ function jobMedia(job) {
   return { kind: job.type === 'video' ? 'video' : job.type === 'audio' ? 'audio' : 'image', url };
 }
 
+function jobStatusOf(msg, liveJob) {
+  return liveJob?.status || msg.metadata?.jobStatus || '';
+}
+
+function isPendingMessage(msg, liveJob) {
+  if (msg.role !== 'assistant') return false;
+  if (msg.metadata?.pending) return true;
+  const status = jobStatusOf(msg, liveJob);
+  return ['queued', 'processing'].includes(status) && !mediaFromMessage(msg).length && !(liveJob && jobMedia(liveJob));
+}
+
 function visibleText(msg) {
   const text = String(msg.content || '').trim();
   const media = mediaFromMessage(msg);
-  if (msg.metadata?.jobStatus === 'failed' || msg.metadata?.jobStatus === 'canceled') {
-    return msg.metadata.jobError || text;
-  }
-  if (!media.length && /^Generation started/i.test(text)) {
-    if (msg.metadata?.jobStatus === 'processing' || msg.metadata?.jobStatus === 'queued') {
-      return msg.metadata?.jobProgress?.message || 'Creating your result…';
-    }
-    return 'Creating your result…';
-  }
+  if (msg.metadata?.pending || msg.metadata?.stopped) return text;
+  if (msg.metadata?.jobStatus === 'canceled') return 'Stopped.';
+  if (msg.metadata?.jobStatus === 'failed') return msg.metadata.jobError || text;
+  if (!media.length && /^Generation started/i.test(text)) return '';
   if (!media.length) return text;
   if (/^Generated (image|video|audio):/i.test(text) || /^Here is your (image|video)\.?$/i.test(text)) return '';
   return media.reduce((current, item) => current.replace(item.url, ''), text).trim();
@@ -102,11 +111,17 @@ async function downloadUrl(url, filename) {
   }
 }
 
+function markLoaded(event) {
+  event.currentTarget.classList.add('is-loaded');
+}
+
 export default function ConversationThread({
   messages,
   activeJob,
   busy,
-  statusText,
+  generating,
+  loadingCapability,
+  onStop,
   onEditImage,
   onConvertImage,
   onRegenerate,
@@ -116,9 +131,15 @@ export default function ConversationThread({
   const [menuFor, setMenuFor] = useState('');
   const [copiedId, setCopiedId] = useState('');
 
+  const pendingAssistant = messages.some((msg) => {
+    const liveJob = activeJob && msg.generationJobId && activeJob.id === msg.generationJobId ? activeJob : null;
+    return isPendingMessage(msg, liveJob);
+  });
+  const showFallbackLoader = Boolean(generating && !pendingAssistant);
+
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length, activeJob?.status, busy, statusText]);
+    endRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [messages.length, activeJob?.status, busy, generating, pendingAssistant]);
 
   useEffect(() => {
     if (!menuFor) return undefined;
@@ -145,6 +166,9 @@ export default function ConversationThread({
     }
   }
 
+  const fallbackLabel = loadingLabel(loadingCapability, activeJob?.type);
+  const fallbackSkeleton = mediaSkeletonKind(loadingCapability, activeJob?.type);
+
   return (
     <section className="thread" aria-label="Conversation">
       {messages.map((msg, index) => {
@@ -153,19 +177,32 @@ export default function ConversationThread({
           activeJob && msg.generationJobId && activeJob.id === msg.generationJobId ? activeJob : null;
         const liveMedia = !media.length && liveJob?.status === 'succeeded' ? jobMedia(liveJob) : null;
         const shownMedia = liveMedia ? [liveMedia] : media;
+        const pending = isPendingMessage(
+          {
+            ...msg,
+            metadata: {
+              ...(msg.metadata || {}),
+              attachments: shownMedia,
+              jobStatus: jobStatusOf(msg, liveJob),
+            },
+          },
+          liveJob
+        );
         const image = shownMedia.find((item) => item.kind === 'image');
         const text = visibleText({
           ...msg,
           metadata: {
             ...(msg.metadata || {}),
             attachments: shownMedia,
-            jobStatus: liveJob?.status || msg.metadata?.jobStatus,
+            jobStatus: jobStatusOf(msg, liveJob),
             jobError: liveJob?.error || msg.metadata?.jobError,
-            jobProgress: liveJob?.progress || msg.metadata?.jobProgress,
           },
         });
         const userMsg = previousUser(index);
         const rating = feedback[msg.id] || '';
+        const capability = msg.metadata?.capability || loadingCapability;
+        const label = loadingLabel(capability, liveJob?.type || activeJob?.type);
+        const skeleton = mediaSkeletonKind(capability, liveJob?.type || activeJob?.type);
 
         if (msg.role === 'user') {
           return (
@@ -188,140 +225,143 @@ export default function ConversationThread({
 
         return (
           <article key={msg.id} className="msg-assistant">
-            {shownMedia.map((item) =>
-              item.kind === 'video' ? (
-                <div key={item.url} className="media-frame">
-                  <video src={item.url} controls playsInline />
-                </div>
-              ) : item.kind === 'audio' ? (
-                <audio key={item.url} src={item.url} controls className="msg-audio" />
-              ) : (
-                <div key={item.url} className="media-frame">
-                  <img src={item.url} alt="Generated result" />
-                  <button
-                    type="button"
-                    className="media-edit"
-                    onClick={() => onEditImage(item.url)}
-                  >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden />
-                    Edit
-                  </button>
-                  <div className="media-more-wrap">
-                    <button
-                      type="button"
-                      className="media-more"
-                      aria-label="More image actions"
-                      aria-expanded={menuFor === msg.id}
-                      onMouseDown={(event) => event.stopPropagation()}
-                      onClick={() => setMenuFor((current) => (current === msg.id ? '' : msg.id))}
-                    >
-                      <MoreHorizontal className="h-4 w-4" aria-hidden />
-                    </button>
-                    {menuFor === msg.id ? (
-                      <div className="media-menu" role="menu" onMouseDown={(event) => event.stopPropagation()}>
-                        <button type="button" role="menuitem" onClick={() => onEditImage(item.url)}>
-                          Edit image
-                        </button>
-                        <button type="button" role="menuitem" onClick={() => onConvertImage(item.url)}>
-                          Convert to video
-                        </button>
+            {pending ? <ResponseLoader label={label} skeleton={skeleton} /> : null}
+
+            {!pending
+              ? shownMedia.map((item) =>
+                  item.kind === 'video' ? (
+                    <div key={item.url} className="media-frame">
+                      <video src={item.url} controls playsInline onLoadedData={markLoaded} />
+                    </div>
+                  ) : item.kind === 'audio' ? (
+                    <audio key={item.url} src={item.url} controls className="msg-audio" />
+                  ) : (
+                    <div key={item.url} className="media-frame">
+                      <img src={item.url} alt="Generated result" onLoad={markLoaded} />
+                      <button type="button" className="media-edit" onClick={() => onEditImage(item.url)}>
+                        <Pencil className="h-3.5 w-3.5" aria-hidden />
+                        Edit
+                      </button>
+                      <div className="media-more-wrap">
                         <button
                           type="button"
-                          role="menuitem"
-                          onClick={() => downloadUrl(item.url, 'adcraft-image.png')}
+                          className="media-more"
+                          aria-label="More image actions"
+                          aria-expanded={menuFor === msg.id}
+                          onMouseDown={(event) => event.stopPropagation()}
+                          onClick={() => setMenuFor((current) => (current === msg.id ? '' : msg.id))}
                         >
-                          Download
+                          <MoreHorizontal className="h-4 w-4" aria-hidden />
                         </button>
-                        <a href={item.url} target="_blank" rel="noreferrer" role="menuitem">
-                          Open
-                        </a>
+                        {menuFor === msg.id ? (
+                          <div className="media-menu" role="menu" onMouseDown={(event) => event.stopPropagation()}>
+                            <button type="button" role="menuitem" onClick={() => onEditImage(item.url)}>
+                              Edit image
+                            </button>
+                            <button type="button" role="menuitem" onClick={() => onConvertImage(item.url)}>
+                              Convert to video
+                            </button>
+                            <button type="button" role="menuitem" onClick={() => downloadUrl(item.url, 'adcraft-image.png')}>
+                              Download
+                            </button>
+                            <a href={item.url} target="_blank" rel="noreferrer" role="menuitem">
+                              Open
+                            </a>
+                          </div>
+                        ) : null}
                       </div>
-                    ) : null}
-                  </div>
-                </div>
-              )
-            )}
+                    </div>
+                  )
+                )
+              : null}
 
-            {liveJob && ['queued', 'processing'].includes(liveJob.status) ? (
-              <p className="msg-status" role="status">
-                {liveJob.progress?.message || statusText || 'Creating your result…'}
-              </p>
+            {pending && generating ? (
+              <button type="button" className="stop-inline" onClick={onStop}>
+                <Square className="h-3 w-3" aria-hidden />
+                Stop generation
+              </button>
             ) : null}
 
-            <MessageBody text={text} />
+            {!pending ? <MessageBody text={text} /> : null}
 
-            <div className="msg-actions">
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label="Regenerate"
-                disabled={busy || !userMsg}
-                onClick={() => userMsg && onRegenerate(userMsg)}
-              >
-                <RefreshCw className="h-4 w-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                className={`icon-btn ${rating === 'down' ? 'is-active' : ''}`}
-                aria-label="Bad response"
-                aria-pressed={rating === 'down'}
-                onClick={() => setFeedback((current) => ({ ...current, [msg.id]: current[msg.id] === 'down' ? '' : 'down' }))}
-              >
-                <ThumbsDown className="h-4 w-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                className={`icon-btn ${rating === 'up' ? 'is-active' : ''}`}
-                aria-label="Good response"
-                aria-pressed={rating === 'up'}
-                onClick={() => setFeedback((current) => ({ ...current, [msg.id]: current[msg.id] === 'up' ? '' : 'up' }))}
-              >
-                <ThumbsUp className="h-4 w-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label={copiedId === msg.id ? 'Copied' : 'Copy response'}
-                onClick={() => copyText(msg.id, text || msg.content)}
-              >
-                <Copy className="h-4 w-4" aria-hidden />
-              </button>
-              {shownMedia[0]?.url ? (
+            {!pending ? (
+              <div className="msg-actions">
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label="Download"
-                  onClick={() =>
-                    downloadUrl(
-                      shownMedia[0].url,
-                      shownMedia[0].kind === 'video' ? 'adcraft-video.mp4' : 'adcraft-result'
-                    )
-                  }
+                  aria-label="Regenerate"
+                  disabled={busy || generating || !userMsg}
+                  onClick={() => userMsg && onRegenerate(userMsg)}
                 >
-                  <Download className="h-4 w-4" aria-hidden />
+                  <RefreshCw className="h-4 w-4" aria-hidden />
                 </button>
-              ) : null}
-              {image ? (
+                <button
+                  type="button"
+                  className={`icon-btn ${rating === 'down' ? 'is-active' : ''}`}
+                  aria-label="Bad response"
+                  aria-pressed={rating === 'down'}
+                  onClick={() => setFeedback((current) => ({ ...current, [msg.id]: current[msg.id] === 'down' ? '' : 'down' }))}
+                >
+                  <ThumbsDown className="h-4 w-4" aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  className={`icon-btn ${rating === 'up' ? 'is-active' : ''}`}
+                  aria-label="Good response"
+                  aria-pressed={rating === 'up'}
+                  onClick={() => setFeedback((current) => ({ ...current, [msg.id]: current[msg.id] === 'up' ? '' : 'up' }))}
+                >
+                  <ThumbsUp className="h-4 w-4" aria-hidden />
+                </button>
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label="Convert image to video"
-                  onClick={() => onConvertImage(image.url)}
+                  aria-label={copiedId === msg.id ? 'Copied' : 'Copy response'}
+                  onClick={() => copyText(msg.id, text || msg.content)}
                 >
-                  <Video className="h-4 w-4" aria-hidden />
+                  <Copy className="h-4 w-4" aria-hidden />
                 </button>
-              ) : null}
-            </div>
+                {shownMedia[0]?.url ? (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Download"
+                    onClick={() =>
+                      downloadUrl(
+                        shownMedia[0].url,
+                        shownMedia[0].kind === 'video' ? 'adcraft-video.mp4' : 'adcraft-result'
+                      )
+                    }
+                  >
+                    <Download className="h-4 w-4" aria-hidden />
+                  </button>
+                ) : null}
+                {image ? (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Convert image to video"
+                    onClick={() => onConvertImage(image.url)}
+                  >
+                    <Video className="h-4 w-4" aria-hidden />
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </article>
         );
       })}
 
-      {busy && !messages.some((msg) => msg.role === 'assistant' && msg.metadata?.jobStatus && ['queued', 'processing'].includes(msg.metadata.jobStatus)) ? (
-        <p className="msg-status" role="status" aria-live="polite">
-          {statusText || 'Working on your request…'}
-        </p>
+      {showFallbackLoader ? (
+        <article className="msg-assistant">
+          <ResponseLoader label={fallbackLabel} skeleton={fallbackSkeleton} />
+          <button type="button" className="stop-inline" onClick={onStop}>
+            <Square className="h-3 w-3" aria-hidden />
+            Stop generation
+          </button>
+        </article>
       ) : null}
-      <div ref={endRef} />
+      <div ref={endRef} className="thread-end" />
     </section>
   );
 }

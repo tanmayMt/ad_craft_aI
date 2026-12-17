@@ -543,7 +543,8 @@ async function revealApiKey(id, password, adminUserId) {
   if (!row) throw new AppError('API key not found', 404, 'NOT_FOUND');
 
   const admin = await prisma.user.findUnique({ where: { id: adminUserId } });
-  if (!admin || admin.role !== 'admin') {
+  const { isAdminRole } = require('./adminAccess.service');
+  if (!admin || !isAdminRole(admin.role)) {
     throw new AppError('Admin authentication required.', 403, 'FORBIDDEN');
   }
   const okPw = await bcrypt.compare(String(password || ''), admin.passwordHash);

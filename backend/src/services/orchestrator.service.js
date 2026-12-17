@@ -15,6 +15,7 @@ const { getProvider } = require('../providers/factory');
 const { findVerified } = require('../providers/modelCatalog');
 const { runtime } = require('../config/runtime');
 const { createGenerationJob } = require('./generation.service');
+const { logAdminGeneration, isAdminUserId } = require('./adminAccess.service');
 const { uploadBuffer } = require('./cloudinary.service');
 const { isCloudinaryConfigured } = require('../config/cloudinary');
 const { generateMusic, generateVoiceover, pollPrediction } = require('./tts.service');
@@ -92,10 +93,13 @@ async function runCapability({
   const target = await resolveCapabilityTarget(capability, {
     modelId: options.modelId,
     quality: options.quality,
+    provider: options.provider,
+    userId,
   });
   assertPaidForUnknownBilling(target.provider);
   const studioAsync = usesStudioJob(capability, target);
   const cost = await creditCostFor({ capability, model: target.model });
+  const admin = await isAdminUserId(userId);
   const requestKey = options.clientRequestId || `${userId}:${Date.now()}:${capability}`;
   if (!studioAsync) {
     try {
@@ -128,6 +132,15 @@ async function runCapability({
       target,
     });
     if (result.type === 'job') {
+      await logAdminGeneration({
+        userId,
+        capability,
+        provider: target.provider,
+        model: target.modelId,
+        jobId: result.jobId,
+        estimatedCostUsd: result.job?.estimatedCostUsd ?? null,
+        outcome: 'started',
+      });
       return { ...result, capability, provider: target.provider, model: target.modelId, creditsCharged: 0, conversationId };
     }
     await captureCredits({
@@ -136,7 +149,21 @@ async function runCapability({
       jobId: result.jobId || null,
       idempotencyKey: `capture:${requestKey}`,
     });
-    return { ...result, capability, provider: target.provider, model: target.modelId, creditsCharged: cost, conversationId };
+    await logAdminGeneration({
+      userId,
+      capability,
+      provider: target.provider,
+      model: target.modelId,
+      outcome: 'succeeded',
+    });
+    return {
+      ...result,
+      capability,
+      provider: target.provider,
+      model: target.modelId,
+      creditsCharged: admin ? 0 : cost,
+      conversationId,
+    };
   } catch (err) {
     if (!studioAsync) {
       await releaseCredits({
@@ -147,6 +174,13 @@ async function runCapability({
         type: 'refund',
       });
     }
+    await logAdminGeneration({
+      userId,
+      capability,
+      provider: target.provider,
+      model: target.modelId,
+      outcome: 'failed',
+    });
     throw err;
   }
 }

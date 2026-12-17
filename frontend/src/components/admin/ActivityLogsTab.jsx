@@ -49,6 +49,16 @@ export default function ActivityLogsTab({ data }) {
                           : null}
                       </div>
                     ) : null}
+                    {a.action === 'admin.generation' ? (
+                      <div className="text-xs text-[var(--muted)] mt-0.5">
+                        {[a.details?.capability, a.details?.provider, a.details?.model, a.details?.outcome]
+                          .filter(Boolean)
+                          .join(' · ')}
+                        {a.details?.estimatedCostUsd != null
+                          ? ` · est. $${Number(a.details.estimatedCostUsd).toFixed(4)}`
+                          : ''}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="py-2.5 pr-3">
                     {a.provider ? providerLabel(a.provider) : '—'}

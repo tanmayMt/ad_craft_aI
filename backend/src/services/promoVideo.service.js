@@ -119,6 +119,8 @@ async function createPromoVideoJob({
   voiceScript = '',
   musicPrompt = '',
   clientRequestId,
+  providerOverride = null,
+  modelOverride = null,
 }) {
   if (!ALLOWED_DURATIONS.includes(Number(durationSec))) {
     throw new AppError(
@@ -156,7 +158,32 @@ async function createPromoVideoJob({
     if (existing) return toPublicJob(existing, existing.scenes);
   }
 
-  const auth = await resolveAuthorizedGeneration('video');
+  let auth;
+  if (providerOverride || modelOverride) {
+    const { assertGenerationAllowed } = require('./paidAuth.service');
+    const base = await resolveAuthorizedGeneration('video').catch((err) => {
+      if (!providerOverride) throw err;
+      return { provider: providerOverride, modelId: modelOverride, mode: null };
+    });
+    const providerName = String(providerOverride || base.provider).toLowerCase();
+    const modelId = String(modelOverride || base.modelId);
+    const modelRow = await prisma.aiModelConfig.findUnique({
+      where: { provider_modelId: { provider: providerName, modelId } },
+    });
+    if (modelRow && !modelRow.enabled) {
+      throw new AppError('Selected model is not enabled. No other provider was substituted.', 409, 'MODEL_DISABLED');
+    }
+    const allowed = await assertGenerationAllowed(providerName, modelRow);
+    auth = {
+      provider: providerName,
+      modelId,
+      mode: allowed.mode || base.mode,
+      fallbackUsed: false,
+      fallbackFrom: null,
+    };
+  } else {
+    auth = await resolveAuthorizedGeneration('video');
+  }
   const provider = getProvider(auth.provider);
   const videoModel = auth.modelId;
   try {
@@ -236,6 +263,16 @@ async function createPromoVideoJob({
 
   try {
     await reserveJobCredits(userId, job.id, enableAudio ? 'video_audio' : 'image_to_video');
+    const { logAdminGeneration } = require('./adminAccess.service');
+    await logAdminGeneration({
+      userId,
+      capability: enableAudio ? 'video_audio' : 'image_to_video',
+      provider: provider.name,
+      model: videoModel,
+      jobId: job.id,
+      estimatedCostUsd: job.estimatedCostUsd,
+      outcome: 'started',
+    });
   } catch (err) {
     await releaseQuota(userId, 'video');
     await prisma.generationJob.update({

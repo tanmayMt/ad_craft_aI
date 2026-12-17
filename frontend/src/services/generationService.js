@@ -21,6 +21,8 @@ export async function createGeneration(payload) {
     musicPrompt,
     resolution,
     videoAspectRatio,
+    provider,
+    modelId,
   } = payload;
 
   const form = new FormData();
@@ -40,6 +42,8 @@ export async function createGeneration(payload) {
   if (musicPrompt) form.append('musicPrompt', musicPrompt);
   if (resolution) form.append('resolution', resolution);
   if (videoAspectRatio) form.append('videoAspectRatio', videoAspectRatio);
+  if (provider) form.append('provider', provider);
+  if (modelId) form.append('modelId', modelId);
 
   const { data } = await api.post('/generations', form);
   return data.data.job;

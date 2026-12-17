@@ -4,6 +4,7 @@ import { Menu, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import AppSidebar from '../components/AppSidebar';
 import WalletChip from '../components/WalletChip';
+import ThemeToggle from '../components/ThemeToggle';
 
 function initials(user) {
   const name = String(user?.name || '').trim();
@@ -67,6 +68,7 @@ export default function AppLayout() {
             </Link>
           </div>
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <WalletChip />
             <Link
               to="/profile"

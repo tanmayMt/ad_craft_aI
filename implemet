@@ -1,767 +1,87 @@
-# MASTER CURSOR PROMPT — ADCRAFT AI COMPLETE PLATFORM
+## ADDITIONAL REQUIREMENT — ADMIN FULL AI GENERATION ACCESS
 
-You are a senior Full Stack Developer, AI Integration Engineer, SaaS Architect, and UI/UX Designer.
+Ensure that Admin and Super Admin can access and use every AI capability supported by the platform.
 
-I am developing **AdCraft AI**, a commercial, multi-user, multi-model AI SaaS platform similar to Gemini, Kling AI, and other AI creation platforms.
+### 1. Full Admin AI Access
 
-Previously, I implemented several features using Cursor Agent, but I forgot to push some changes to GitHub. I now want you to inspect the existing project, preserve all completed functionality, recover previous work where available, and implement all missing requirements described below.
+Admin must be able to:
 
-**IMPORTANT: DO NOT REBUILD THE APPLICATION FROM SCRATCH. FIRST AUDIT THE EXISTING CODEBASE.**
+- Generate AI images using all enabled image models.
+- Edit and enhance images.
+- Generate text-to-video.
+- Generate image-to-video.
+- Generate video with synchronized audio.
+- Generate AI voiceovers and speech.
+- Generate AI music and sound effects.
+- Use AI Chat and Advanced Reasoning.
+- Generate and explain code.
+- Analyze PDFs and documents.
+- Remove image backgrounds.
+- Upscale images.
+- Access every new AI capability added in the future.
 
-## PHASE 1 — PROJECT RECOVERY AND AUDIT
+### 2. Admin Privileges
 
-1. Inspect the entire existing project.
-2. Identify frontend, backend, database, APIs, configuration and environment variables.
-3. Check Git status, branches, remotes, commits, stashes and reflog.
-4. Check whether previous changes are committed, uncommitted or missing.
-5. Inspect local backups or Cursor history where accessible.
-6. Create a safe backup before modifying code.
-7. Never delete existing working functionality.
-8. Do not reset Git history, force push or overwrite files.
-9. Do not commit API keys, passwords or .env files.
-10. Compare existing implementation against the requirements below.
-11. Produce a feature audit identifying Completed, Partially Completed and Missing functionality.
-12. Preserve existing code and database data.
+- Admin can use every enabled AI model and provider.
+- Admin is not restricted by normal user subscription plans.
+- Admin is not restricted by normal user credit wallet limits.
+- Admin is not restricted by free trial generation limits.
+- Admin can access economy, professional and premium models.
+- Admin can select available providers and models manually.
+- Admin can generate content directly from the Admin Console or the main AI Studio.
 
-If previous work is unavailable locally or in Git history, report it clearly instead of pretending it was recovered.
+### 3. Security and Spending Protection
 
-## PHASE 2 — TECHNOLOGY STACK
+Admin privileges must NOT bypass:
 
-Reuse the existing technology stack wherever possible:
+- Provider API billing requirements.
+- Allow Paid Generation authorization.
+- Provider spending limits.
+- API rate limits.
+- Provider availability.
+- Content safety policies.
+- API key security.
 
-Frontend:
-- React
-- Vite
-- Tailwind CSS
-- React Router
+Admin generation must still record actual API costs, usage and generation history.
 
-Backend:
-- Node.js
-- Express.js
-- REST APIs
-- JWT authentication
-- bcrypt
-- Zod validation
+### 4. Admin Generation Dashboard
 
-Database:
-- PostgreSQL
-- Prisma ORM
-- Neon PostgreSQL
+Provide a dedicated Admin AI Studio with:
 
-AI Providers:
-- Google Gemini
-- fal.ai
-- Replicate
-- Runware, if configured
+- All AI capabilities.
+- Provider selection.
+- Model selection.
+- Prompt input.
+- File upload.
+- Quality settings.
+- Duration and audio controls.
+- Generation progress.
+- Preview and download.
+- Generation history.
+- Actual API cost tracking.
 
-Infrastructure:
-- Cloudinary for generated media
-- FFmpeg for media processing
-- Redis and BullMQ for background jobs
-- Server-Sent Events or WebSockets for progress
-- Razorpay for subscriptions and payments
+### 5. Backend Authorization
 
-Do not unnecessarily replace existing technologies.
+Implement Admin privileges securely on the backend using role-based access control.
 
-## PHASE 3 — UNIFIED AI EXPERIENCE
+Do not rely only on frontend role checks.
 
-Build a professional AI platform where users can perform multiple AI tasks from one interface.
+Ensure Admin can use every compatible, enabled AI capability without receiving normal user credit or subscription restriction errors.
 
-The main interface should work similarly to Gemini.
+Do not create mock generation results or placeholder functionality.
 
-Main heading:
+### 6. Testing
 
-"Create Anything with AI"
+Verify that:
 
-Users should be able to enter natural-language prompts such as:
+1. Admin can generate images without a user subscription.
+2. Admin can generate videos with audio using a compatible configured model.
+3. Admin can access all enabled models.
+4. Admin can use chat, code, reasoning and document analysis.
+5. Normal users remain subject to their plans and credit limits.
+6. Provider billing authorization and spending limits still apply to Admin.
+7. All Admin generation activity is logged correctly.
 
-- Create a realistic cat image.
-- Generate a cinematic video of a cat walking.
-- Generate a video with realistic sound.
-- Create a product advertisement.
-- Edit my uploaded image.
-- Generate a Bengali voiceover.
-- Write JavaScript code.
-- Explain this PDF.
-- Generate marketing content.
-- Create social media images.
-- Convert an image into a video.
+Implement this functionality in the existing project without breaking any working features.
 
-The application must detect the required AI capability and execute the appropriate model.
-
-Do not simply return prompts or tell users to visit other AI websites when an appropriate configured generation model exists.
-
-## PHASE 4 — AI INTENT DETECTION AND ROUTING
-
-Implement centralized AI orchestration.
-
-Supported capabilities:
-
-1. AI Chat
-2. Advanced Reasoning
-3. Code Generation
-4. Document Analysis
-5. Image Understanding
-6. Text-to-Image Generation
-7. Image-to-Image Editing
-8. Text-to-Video Generation
-9. Image-to-Video Generation
-10. Video Generation with Native Audio
-11. Voice Generation
-12. Music Generation
-13. Background Removal
-14. Image Upscaling
-
-Use Gemini for intent detection where appropriate.
-
-Route requests to the actual configured model.
-
-Example:
-
-User: "Create a cat image"
-
-System:
-- Detect IMAGE_GENERATION.
-- Find the active text-to-image model.
-- Check the user's credits.
-- Check provider authorization.
-- Execute the image generation API.
-- Store the generated image.
-- Display the actual image inside the conversation.
-
-Never treat image generation as ordinary text chat.
-
-## PHASE 5 — GOOGLE GEMINI INTEGRATION
-
-Make Google Gemini the preferred provider for supported capabilities.
-
-Implement:
-
-- Gemini AI Chat
-- Code Generation
-- Advanced Reasoning
-- Document Analysis
-- Image Understanding
-- Native Image Generation
-- Image Editing
-- Supported Video Generation
-- Supported Audio Generation
-
-Use the official Google GenAI SDK.
-
-Support the recommended Interactions API for capabilities that require it.
-
-Verify available models dynamically using official Google APIs.
-
-Do not assume any model ID is available merely because it appeared in previous documentation or prompts.
-
-For example, verify the availability of the configured Gemini Flash-Lite chat model and compatible Nano Banana image generation models.
-
-For video with synchronized audio, investigate and integrate currently supported Gemini video models, including Gemini Omni where available.
-
-Implement the correct API request and response handling for each capability.
-
-Store generated images and videos in Cloudinary.
-
-Preserve conversation history.
-
-## PHASE 6 — MULTI-PROVIDER AI INTEGRATION
-
-Support these providers:
-
-- Google Gemini
-- fal.ai
-- Replicate
-- Runware
-
-Reuse existing provider adapters.
-
-Support separate providers and models for different capabilities.
-
-Examples:
-
-AI Chat:
-Google Gemini
-
-Image Generation:
-Gemini Nano Banana or fal.ai FLUX
-
-Image Editing:
-Gemini Nano Banana, fal.ai or Replicate FLUX Kontext
-
-Video Generation:
-Gemini-supported video models, Kling, Seedance or other verified models
-
-Video with Native Audio:
-Compatible Gemini, Kling or Seedance models
-
-Voice:
-Compatible text-to-speech models
-
-Music:
-Compatible music generation models
-
-Verify actual model capabilities, pricing, API access, commercial-use permissions and request schemas before enabling them.
-
-Do not invent unsupported models or API parameters.
-
-## PHASE 7 — VIDEO GENERATION WITH AUDIO
-
-Implement actual video generation with synchronized audio.
-
-Support:
-
-- Text-to-Video
-- Image-to-Video
-- Native Audio + Video
-- Optional Dialogue
-- Optional Background Music
-- Optional Sound Effects
-- Video Preview
-- Video Download
-- Generation Progress
-- Generation History
-
-Integrate available native audio/video models using Google Gemini or fal.ai.
-
-Potential models include:
-- Gemini video-capable models
-- Kling 3.0
-- Seedance audio/video-capable models
-
-Verify exact model IDs, availability, supported duration, resolution, audio features and pricing using official provider documentation.
-
-If native audio is unsupported by a selected model, clearly identify that limitation.
-
-Do not silently substitute a different provider or paid model.
-
-Preserve existing FFmpeg-based multi-scene workflows.
-
-## PHASE 8 — DYNAMIC AI MODEL MANAGEMENT
-
-Create a fully functional Admin Console → AI Models page.
-
-Admin can:
-
-- Discover available models.
-- Add models.
-- Edit models.
-- Enable or disable models.
-- Assign models to capabilities.
-- Select default models.
-- Configure economy, professional and premium models.
-- Configure model pricing.
-- Configure model capabilities.
-- Configure provider routing.
-- Test model availability.
-
-Every model must include:
-
-- Provider
-- Model Name
-- Model ID
-- Supported Capabilities
-- Input Requirements
-- Output Type
-- Pricing
-- Quality Tier
-- Enabled Status
-- Default Assignment
-- Paid/Free Eligibility
-- Last Verification Status
-
-Only mark a capability Ready when a compatible model, valid provider configuration and working execution adapter are available.
-
-## PHASE 9 — API KEY MANAGEMENT
-
-Extend Admin Console → API Keys.
-
-Support:
-
-- Google Gemini
-- fal.ai
-- Replicate
-- Runware
-
-Admin can:
-
-- Add API keys.
-- Name API keys.
-- Edit API keys.
-- Delete API keys.
-- Enable or disable keys.
-- Test connection.
-- Set Active.
-- Securely reveal or copy keys after password reauthentication.
-
-Store keys encrypted in the backend.
-
-Allow only one active key per provider.
-
-Never expose secrets in frontend bundles or logs.
-
-Existing generation jobs must continue using their originally assigned provider credentials where supported.
-
-Never rotate API keys automatically.
-
-## PHASE 10 — PROVIDER ROUTING AND BILLING AUTHORIZATION
-
-Create centralized provider routing.
-
-Admin can independently select the provider and model for:
-
-- Chat
-- Reasoning
-- Code
-- Documents
-- Images
-- Image Editing
-- Video
-- Image-to-Video
-- Video with Audio
-- Voice
-- Music
-
-Respect the existing Allow Paid Generation setting.
-
-Rules:
-
-- Verified free-tier requests may run without paid authorization.
-- Paid requests require explicit authorization.
-- Unknown billing status must not be treated as free.
-- Never automatically recharge provider accounts.
-- Never automatically switch providers.
-- Never automatically rotate keys.
-- Never bypass spending limits.
-- Never generate mock outputs and present them as real.
-
-When insufficient credits are detected, display a clear error and notify Admin.
-
-## PHASE 11 — USER DASHBOARD
-
-Build a professional, responsive user dashboard.
-
-Sidebar:
-
-- New Chat
-- AI Studio
-- Image Generation
-- Video Generation
-- Image Editing
-- Audio Studio
-- Document Analysis
-- Templates
-- My Creations
-- Conversation History
-- My Credits
-- Pricing & Plans
-- Billing History
-- Profile & Settings
-
-Provide:
-
-- Prompt input
-- File uploads
-- Model selection
-- Quality selection
-- Aspect ratio
-- Duration
-- Audio toggle
-- Generation progress
-- Output preview
-- Download
-- Regenerate
-- Edit
-- Convert Image to Video
-- Generation history
-
-Support English, Bengali and Hindi prompts.
-
-Maintain a clean, modern, industrial-standard UI/UX.
-
-Preserve existing branding and working navigation.
-
-## PHASE 12 — CREDIT WALLET
-
-Implement a universal credit-based system.
-
-Each user has a credit wallet.
-
-Users can spend credits across different AI capabilities.
-
-Example:
-
-- Basic Image Generation
-- Premium Image Generation
-- Image Editing
-- Economy Video
-- Professional Video
-- Premium Video with Audio
-- Voice Generation
-- Music Generation
-
-Admin controls the credit cost of each model.
-
-Implement:
-
-- Credit balance
-- Credit reservation
-- Credit deduction
-- Credit refunds
-- Credit purchase
-- Subscription credits
-- Promotional credits
-- Credit expiry
-- Credit transaction history
-
-Reserve credits before generation.
-
-Deduct the correct amount after successful generation.
-
-Release reservations when generation fails according to the refund policy.
-
-Use atomic database transactions and idempotency protection.
-
-Prevent negative balances and duplicate charges.
-
-## PHASE 13 — SUBSCRIPTION PLANS
-
-Implement subscription-based monetization.
-
-Initial proposed plans:
-
-Free:
-- 10 basic image generations
-- Limited capabilities
-- No unlimited free video
-
-Mini:
-- ₹49
-- 50 credits
-
-Starter:
-- ₹199
-- 220 credits
-
-Creator:
-- ₹499
-- 600 credits
-
-Professional:
-- ₹999
-- 1300 credits
-
-Business:
-- ₹2499
-- 3500 credits
-
-Enterprise:
-- Custom pricing
-
-These are proposed business settings, not final approved prices.
-
-Admin must be able to create, edit, enable and disable plans.
-
-Validate provider costs, payment fees, taxes and profit margins before activating any plan.
-
-Support monthly and annual subscriptions where payment provider capabilities allow.
-
-## PHASE 14 — PAYMENT GATEWAY
-
-Integrate Razorpay.
-
-Support:
-
-- Subscription payments
-- Credit top-ups
-- Payment verification
-- Webhook signature verification
-- Idempotent payment processing
-- Payment history
-- Invoices
-- Subscription renewal
-- Cancellation
-- Failed payments
-- Refund tracking
-
-Start with Razorpay test mode.
-
-Never activate paid subscriptions based only on frontend payment success.
-
-Verify payments securely on the backend.
-
-## PHASE 15 — PROFIT PROTECTION
-
-This is a commercial SaaS application.
-
-Implement a profit-protection engine.
-
-Track:
-
-- Provider API cost
-- User credits consumed
-- Subscription revenue
-- Payment gateway fees
-- Currency conversion
-- Storage costs
-- Infrastructure costs
-- Refunds
-- Promotional credits
-- Estimated contribution margin
-
-Prevent Admin from accidentally configuring model pricing below the required minimum margin without an explicit warning and approval.
-
-Calculate margins using the lowest effective revenue per credit for the applicable plan.
-
-Do not treat estimated provider costs as verified actual expenses.
-
-Do not claim gross profit is net profit.
-
-## PHASE 16 — COMPANY PROVIDER WALLET
-
-Support company-owned API credit purchases.
-
-Admin can record:
-
-- Provider
-- Purchased credits
-- Purchase amount
-- Purchase date
-- Currency
-- Discount
-- Expiry date
-- Estimated remaining balance
-- Verified remaining balance, when exposed by API
-- Consumption
-- Low-balance threshold
-
-Support annual or bulk provider agreements where available.
-
-Never assume consumer subscriptions can legally be redistributed.
-
-Never invent provider balances.
-
-Never purchase or recharge API credits automatically.
-
-## PHASE 17 — BACKGROUND JOB PROCESSING
-
-Implement scalable generation processing.
-
-Use Redis and BullMQ where appropriate.
-
-Support:
-
-- Job queue
-- Concurrent users
-- Generation status
-- Progress tracking
-- Retries
-- Failure handling
-- Cancellation
-- Worker processing
-- Provider rate limits
-- User rate limits
-- Job history
-
-Prevent duplicate paid provider calls.
-
-Persist generation jobs in PostgreSQL.
-
-Use Server-Sent Events or WebSockets for real-time progress.
-
-## PHASE 18 — ADMIN CONSOLE
-
-Create a complete Admin Console with:
-
-1. Business Overview
-2. User Management
-3. Subscription Plans
-4. Credit Packages
-5. Credit Transactions
-6. Payments & Invoices
-7. AI Providers
-8. AI Models
-9. API Key Management
-10. Provider Wallets
-11. Model Pricing
-12. Profit Analytics
-13. Generation Activity
-14. Usage Limits
-15. Templates
-16. Promotions & Referrals
-17. Spending Controls
-18. Audit Logs
-19. Admin Settings
-
-Admin should be able to manage the platform without modifying source code for ordinary provider, model, pricing and subscription changes.
-
-## PHASE 19 — BUSINESS ANALYTICS
-
-Display:
-
-- Total users
-- Active users
-- Free users
-- Paid users
-- Subscription revenue
-- MRR
-- ARR
-- Credit sales
-- Total generations
-- Image generations
-- Video generations
-- Provider API expenses
-- Payment fees
-- Refunds
-- Estimated contribution profit
-- Conversion rate
-- Revenue by plan
-- Cost by provider
-- Cost by model
-- Failed generations
-- Provider credit alerts
-
-Use real database data.
-
-Do not fabricate analytics.
-
-## PHASE 20 — AI TEMPLATES
-
-Add ready-made templates for:
-
-- Product Advertisement
-- Instagram Reels
-- YouTube Thumbnail
-- E-commerce Product Photography
-- Restaurant Promotion
-- Fashion Photography
-- Real Estate Promotion
-- Wedding Video
-- Festival Greeting
-- Cinematic Video
-- Professional Portrait
-- Social Media Marketing
-
-Templates must generate real prompts and route to actual configured AI models.
-
-## PHASE 21 — SECURITY
-
-Implement:
-
-- Secure authentication
-- Role-based access control
-- Encrypted API keys
-- Password reauthentication
-- Request validation
-- Rate limiting
-- Upload validation
-- Secure file storage
-- Payment webhook verification
-- Audit logs
-- User data isolation
-- Abuse prevention
-- Provider spending limits
-
-Never expose provider credentials in frontend code.
-
-## PHASE 22 — TESTING
-
-Test:
-
-- Registration and login
-- AI Chat
-- Intent detection
-- Text-to-Image
-- Image Editing
-- Text-to-Video
-- Video with Audio
-- Credit reservation
-- Credit deduction
-- Failed generation refunds
-- Subscription payments
-- Duplicate webhook handling
-- Model selection
-- Provider routing
-- API key management
-- Admin permissions
-- Provider spending protection
-- Multiple concurrent users
-- Generation history
-- Mobile responsiveness
-
-Use mocked provider responses and payment sandbox environments first.
-
-Do not make unauthorized paid API requests.
-
-## PHASE 23 — SAFE IMPLEMENTATION PLAN
-
-Work in the following order:
-
-1. Audit and safely back up the project.
-2. Recover any available previous work.
-3. Fix existing Gemini, image and video model routing.
-4. Complete provider and API key management.
-5. Implement real image and video generation with audio.
-6. Complete the unified AI interface.
-7. Implement credit wallet and model pricing.
-8. Implement subscription plans and payments.
-9. Implement generation queues and concurrency.
-10. Implement provider wallets and profit analytics.
-11. Implement templates and additional AI capabilities.
-12. Perform security, performance and integration testing.
-13. Prepare deployment documentation.
-14. Prepare Git changes for review.
-
-Complete each phase with working code and tests before proceeding to the next phase.
-
-Do not leave fake functionality, hardcoded demo data or nonfunctional buttons.
-
-## PHASE 24 — GIT AND GITHUB SAFETY
-
-After implementation:
-
-- Run git status.
-- Review changed files.
-- Verify .gitignore.
-- Check for secrets.
-- Run build and tests.
-- Create meaningful commits only after my approval.
-- Confirm the target GitHub repository and branch.
-- Push only after my approval.
-- Never force push.
-- Never delete existing remote history.
-- Never overwrite uncommitted work.
-
-## PHASE 25 — DOCUMENTATION
-
-Update the existing docs directory with:
-
-- Project Architecture
-- Feature Implementation Status
-- AI Model Integration
-- API Provider Configuration
-- Gemini Integration
-- Video with Audio Integration
-- Subscription and Credit System
-- Business Model
-- Admin Console Guide
-- Environment Setup
-- Deployment Guide
-- Testing Results
-- Git Recovery Report
-
-## FINAL REQUIREMENT
-
-The finished application should be a real, scalable, production-oriented, multi-user AI SaaS platform.
-
-Users should be able to create images, videos with audio, edit images, chat with AI, generate code, analyze documents and purchase credits or subscriptions.
-
-Admins should be able to manage providers, models, API keys, usage limits, subscriptions, payments, spending and profitability.
-
-Do not rebuild completed features.
-
-Do not claim features work unless tested.
-
-Do not silently use paid API credits.
-
-**START BY AUDITING THE EXISTING PROJECT AND REPORTING WHAT IS ALREADY IMPLEMENTED, WHAT CAN BE RECOVERED AND WHAT IS STILL MISSING. THEN IMPLEMENT THE MISSING FEATURES IN SAFE, TESTABLE PHASES.**
+**Final requirement: Admin must have unrestricted access to the platform's supported AI features, while external provider billing, safety and spending protections remain enforced.**

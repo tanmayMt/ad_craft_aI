@@ -15,6 +15,9 @@ import {
 } from '../services/generationService';
 import { useJobPolling } from '../hooks/useJobPolling';
 import JobResult from '../components/JobResult';
+import { useAuth } from '../context/AuthContext';
+import { isAdminRole } from '../utils/adminRole';
+import { listChatModels } from '../services/platformService';
 
 const LEGACY_DURATIONS = [5, 10, 15, 20, 29];
 const SEEDANCE_PRESETS = [4, 5, 8, 10, 15, 20, 25, 29, 30];
@@ -39,6 +42,8 @@ function shortModel(id) {
 }
 
 export default function StudioPage() {
+  const { user } = useAuth();
+  const admin = isAdminRole(user?.role);
   const fileInputId = useId();
   const [type, setType] = useState('video');
   const [prompt, setPrompt] = useState('');
@@ -60,6 +65,9 @@ export default function StudioPage() {
   const [resolution, setResolution] = useState('720p');
   const [videoAspectRatio, setVideoAspectRatio] = useState('16:9');
   const [estimate, setEstimate] = useState(null);
+  const [adminModels, setAdminModels] = useState([]);
+  const [adminProvider, setAdminProvider] = useState('');
+  const [adminModelId, setAdminModelId] = useState('');
 
   const { job, error: pollError } = useJobPolling(activeJobId);
 
@@ -73,6 +81,31 @@ export default function StudioPage() {
     getProviderMeta().then(setProviderMeta).catch(() => {});
     getUsage().then(setUsage).catch(() => {});
   }, [job?.status]);
+
+  useEffect(() => {
+    if (!admin) return undefined;
+    let cancelled = false;
+    const capability = type === 'video'
+      ? (videoSource === 'text_to_video' ? 'text_to_video' : 'image_to_video')
+      : 'image_edit';
+    listChatModels({ capability })
+      .then((data) => {
+        if (cancelled) return;
+        const next = data.models || [];
+        setAdminModels(next);
+        setAdminModelId((current) => {
+          if (current && next.some((m) => m.modelId === current)) return current;
+          return data.modelId || next[0]?.modelId || '';
+        });
+        setAdminProvider((current) => current || next.find((m) => m.modelId === (data.modelId || next[0]?.modelId))?.provider || '');
+      })
+      .catch(() => {
+        if (!cancelled) setAdminModels([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [admin, type, videoSource]);
 
   useEffect(() => {
     if (!file) {
@@ -172,6 +205,9 @@ export default function StudioPage() {
                 voiceScript: voiceScript.trim() || prompt.trim(),
               }
           : {}),
+        ...(admin && adminModelId
+          ? { provider: adminProvider || undefined, modelId: adminModelId }
+          : {}),
       });
       setActiveJobId(created.id);
     } catch (err) {
@@ -203,10 +239,18 @@ export default function StudioPage() {
       : providerMeta?.imageProvider || providerMeta?.activeProvider;
 
   const resultStatus = paused
-    ? 'Provider paused'
-    : job?.status
-      ? String(job.status)
-      : 'Idle';
+    ? 'Paused'
+    : job?.status === 'queued' || job?.status === 'processing'
+      ? type === 'video'
+        ? 'Generating video...'
+        : 'Generating image...'
+      : job?.status === 'succeeded'
+        ? 'Ready'
+        : job?.status === 'canceled'
+          ? 'Stopped'
+          : job?.status === 'failed'
+            ? 'Failed'
+            : 'Idle';
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 lg:gap-7 xl:gap-8 items-start animate-fade-up w-full min-w-0">
@@ -347,6 +391,50 @@ export default function StudioPage() {
               {seedance ? 'Max 30s' : 'Max 29s'} • 16:9 / 9:16
             </span>
           </div>
+
+          {admin ? (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-[var(--muted)]">
+                Provider
+                <select
+                  className="field-control mt-1"
+                  value={adminProvider}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setAdminProvider(next);
+                    const match = adminModels.find((m) => m.provider === next);
+                    if (match) setAdminModelId(match.modelId);
+                  }}
+                >
+                  <option value="">Routed provider</option>
+                  {[...new Set(adminModels.map((m) => m.provider))].map((name) => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-[var(--muted)]">
+                Model
+                <select
+                  className="field-control mt-1"
+                  value={adminModelId}
+                  onChange={(e) => {
+                    const match = adminModels.find((m) => m.modelId === e.target.value);
+                    setAdminModelId(e.target.value);
+                    if (match?.provider) setAdminProvider(match.provider);
+                  }}
+                >
+                  {(adminProvider ? adminModels.filter((m) => m.provider === adminProvider) : adminModels).map((m) => (
+                    <option key={`${m.provider}:${m.modelId}`} value={m.modelId}>
+                      {m.provider} · {m.displayName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="sm:col-span-2 text-xs text-[var(--muted)]">
+                Admin studio skips the user credit wallet. Provider billing, paid generation authorization, and spending limits still apply.
+              </p>
+            </div>
+          ) : null}
 
           <div className="flex flex-col gap-2">
             <label htmlFor={fileInputId} className="text-xs font-semibold text-[var(--ink)]">
@@ -636,7 +724,9 @@ export default function StudioPage() {
             )}
             <span>
               {busy
-                ? 'Submitting…'
+                ? type === 'video'
+                  ? 'Generating video...'
+                  : 'Generating image...'
                 : type === 'video'
                   ? `Generate ${durationSec}s video`
                   : 'Generate image'}

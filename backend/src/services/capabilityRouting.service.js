@@ -102,6 +102,7 @@ function kindsForCapability(capability) {
 }
 
 function publicModel(row) {
+  const caps = row.capabilities && typeof row.capabilities === 'object' ? row.capabilities : {};
   return {
     id: row.id,
     provider: row.provider,
@@ -112,6 +113,10 @@ function publicModel(row) {
     creditCost: row.creditCost,
     paidEligible: row.paidEligible,
     freeEligible: row.freeEligible,
+    textToImage: Boolean(caps.textToImage),
+    textToVideo: Boolean(caps.textToVideo),
+    imageToVideo: Boolean(caps.imageToVideo),
+    audio: Boolean(caps.audio),
   };
 }
 
@@ -130,22 +135,37 @@ function routedFallbackModel(target, capability) {
   };
 }
 
-async function listModelsForCapability(capability, { quality } = {}) {
+async function listModelsForCapability(capability, { quality, provider, admin = false } = {}) {
   const routing = await getCapabilityRouting();
   const target = routing[capability] || routing.chat;
   const kinds = kindsForCapability(capability);
+  const requestedProvider = provider ? String(provider).toLowerCase() : '';
   let models = await prisma.aiModelConfig.findMany({
     where: {
-      provider: target.provider,
+      ...(admin
+        ? requestedProvider
+          ? { provider: requestedProvider }
+          : {}
+        : { provider: target.provider }),
       enabled: true,
       ...(kinds ? { kind: { in: kinds } } : {}),
     },
     orderBy: [{ isDefault: 'desc' }, { displayName: 'asc' }],
   });
+  if (admin) {
+    models = models.filter((row) => hasCredential(row.provider));
+  }
   const routedRow = await prisma.aiModelConfig.findUnique({
     where: { provider_modelId: { provider: target.provider, modelId: target.modelId } },
   });
-  if (routedRow?.enabled && !models.some((m) => m.modelId === routedRow.modelId)) {
+  const routedAllowed =
+    routedRow?.enabled &&
+    (!admin || hasCredential(routedRow.provider)) &&
+    (!admin || !requestedProvider || requestedProvider === routedRow.provider);
+  if (
+    routedAllowed &&
+    !models.some((m) => m.provider === routedRow.provider && m.modelId === routedRow.modelId)
+  ) {
     models = [routedRow, ...models];
   }
   if (quality) {
@@ -154,61 +174,126 @@ async function listModelsForCapability(capability, { quality } = {}) {
       ...models.filter((m) => m.qualityTier !== quality),
     ];
   }
+  if (capability === 'image_generation') {
+    models = [
+      ...models.filter((m) => m.capabilities?.textToImage),
+      ...models.filter((m) => !m.capabilities?.textToImage),
+    ];
+  }
+  if (capability === 'video_audio') {
+    models = [
+      ...models.filter((m) => m.capabilities?.audio),
+      ...models.filter((m) => !m.capabilities?.audio),
+    ];
+  }
   const publicModels = models.map(publicModel);
-  if (!publicModels.some((m) => m.modelId === target.modelId) && (!routedRow || routedRow.enabled)) {
+  if (
+    !admin &&
+    !publicModels.some((m) => m.modelId === target.modelId) &&
+    (!routedRow || routedRow.enabled)
+  ) {
+    publicModels.unshift(routedFallbackModel(target, capability));
+  }
+  if (admin && !publicModels.length && hasCredential(target.provider)) {
     publicModels.unshift(routedFallbackModel(target, capability));
   }
   return {
     capability,
-    provider: target.provider,
+    provider: admin && requestedProvider ? requestedProvider : target.provider,
     modelId: target.modelId,
     models: publicModels,
+    adminSelection: Boolean(admin),
   };
 }
 
-async function resolveCapabilityTarget(capability, { modelId, quality } = {}) {
+async function resolveCapabilityTarget(capability, { modelId, quality, provider, userId } = {}) {
+  const { isAdminUserId } = require('./adminAccess.service');
+  const admin = userId ? await isAdminUserId(userId) : false;
   const routing = await getCapabilityRouting();
   const target = routing[capability];
   if (!target?.provider || !target?.modelId) {
     throw new AppError(`No model routed for ${capability}`, 503, 'CAPABILITY_NOT_ROUTED');
   }
-  if (!hasCredential(target.provider)) {
+
+  let chosenProvider = target.provider;
+  let chosenModelId = target.modelId;
+  const requestedProvider = admin && provider ? String(provider).toLowerCase() : '';
+
+  if (admin && requestedProvider) {
+    if (!['replicate', 'fal', 'gemini', 'runware'].includes(requestedProvider)) {
+      throw new AppError(`Invalid provider for ${capability}`, 400, 'VALIDATION_ERROR');
+    }
+    chosenProvider = requestedProvider;
+  }
+
+  if (modelId) {
+    const requested = String(modelId).trim();
+    if (admin) {
+      const selected = await prisma.aiModelConfig.findFirst({
+        where: {
+          modelId: requested,
+          enabled: true,
+          ...(requestedProvider ? { provider: requestedProvider } : {}),
+        },
+        orderBy: { isDefault: 'desc' },
+      });
+      if (selected) {
+        chosenProvider = selected.provider;
+        chosenModelId = selected.modelId;
+      } else if (requested === target.modelId && (!requestedProvider || requestedProvider === target.provider)) {
+        chosenModelId = target.modelId;
+      } else {
+        throw new AppError(
+          'Selected model is not enabled. No other provider was substituted.',
+          409,
+          'MODEL_DISABLED'
+        );
+      }
+    } else {
+      const selected = await prisma.aiModelConfig.findUnique({
+        where: { provider_modelId: { provider: target.provider, modelId: requested } },
+      });
+      if (selected && !selected.enabled) {
+        throw new AppError(
+          'Selected model is not enabled for the routed provider. No other provider was substituted.',
+          409,
+          'MODEL_DISABLED'
+        );
+      }
+      if (!selected && requested !== target.modelId) {
+        // Auto mode can send the chat model while intent detection routes the prompt to another capability.
+        // Keep the admin-routed model. Do not switch providers.
+        chosenModelId = target.modelId;
+      } else {
+        chosenModelId = requested;
+      }
+    }
+  } else if (quality || (admin && requestedProvider && !modelId)) {
+    const listed = await listModelsForCapability(capability, {
+      quality,
+      provider: requestedProvider || undefined,
+      admin,
+    });
+    const match =
+      (quality && listed.models.find((m) => m.qualityTier === quality && m.provider === chosenProvider)) ||
+      listed.models.find((m) => m.provider === chosenProvider) ||
+      listed.models[0];
+    if (match) {
+      chosenProvider = match.provider;
+      chosenModelId = match.modelId;
+    }
+  }
+
+  if (!hasCredential(chosenProvider)) {
     throw new AppError(
-      `${target.provider} is not configured. Add an API key in Admin → API Keys. No other provider was substituted.`,
+      `${chosenProvider} is not configured. Add an API key in Admin → API Keys. No other provider was substituted.`,
       503,
       'PROVIDER_NOT_CONFIGURED'
     );
   }
 
-  let chosenModelId = target.modelId;
-  if (modelId) {
-    const requested = String(modelId).trim();
-    const selected = await prisma.aiModelConfig.findUnique({
-      where: { provider_modelId: { provider: target.provider, modelId: requested } },
-    });
-    if (selected && !selected.enabled) {
-      throw new AppError(
-        'Selected model is not enabled for the routed provider. No other provider was substituted.',
-        409,
-        'MODEL_DISABLED'
-      );
-    }
-    if (!selected && requested !== target.modelId) {
-      throw new AppError(
-        'Selected model is not enabled for the routed provider. No other provider was substituted.',
-        409,
-        'MODEL_DISABLED'
-      );
-    }
-    chosenModelId = requested;
-  } else if (quality) {
-    const listed = await listModelsForCapability(capability, { quality });
-    const match = listed.models.find((m) => m.qualityTier === quality);
-    if (match) chosenModelId = match.modelId;
-  }
-
   const model = await prisma.aiModelConfig.findUnique({
-    where: { provider_modelId: { provider: target.provider, modelId: chosenModelId } },
+    where: { provider_modelId: { provider: chosenProvider, modelId: chosenModelId } },
   });
   if (model && !model.enabled) {
     throw new AppError(
@@ -217,14 +302,14 @@ async function resolveCapabilityTarget(capability, { modelId, quality } = {}) {
       'MODEL_DISABLED'
     );
   }
-  const verified = findVerified(target.provider, chosenModelId);
+  const verified = findVerified(chosenProvider, chosenModelId);
   return {
     capability,
-    provider: target.provider,
+    provider: chosenProvider,
     modelId: chosenModelId,
     model,
     verified: Boolean(verified),
-    defaultModelId: defaultModelId(target.provider, capability.includes('video') ? 'video' : 'image'),
+    defaultModelId: defaultModelId(chosenProvider, capability.includes('video') ? 'video' : 'image'),
   };
 }
 

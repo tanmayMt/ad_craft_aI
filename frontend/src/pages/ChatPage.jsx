@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { isAdminRole } from '../utils/adminRole';
 import {
   AudioLines,
   Eraser,
@@ -24,11 +26,13 @@ import {
   getConversation,
   getWallet,
   listChatModels,
+  listConversations,
   sendChatMessage,
   subscribeJobEvents,
 } from '../services/platformService';
-import { getGeneration } from '../services/generationService';
+import { cancelGeneration, getGeneration } from '../services/generationService';
 import ConversationThread from '../components/ConversationThread';
+import { guessCapability, isJobRunning } from '../utils/responseStatus';
 
 const CAPABILITIES = [
   { id: '', label: 'Auto detect' },
@@ -114,6 +118,8 @@ export default function ChatPage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const admin = isAdminRole(user?.role);
   const conversationId = params.get('c') || '';
   const routeCapability =
     location.pathname === '/images'
@@ -140,6 +146,7 @@ export default function ChatPage() {
   const [caps, setCaps] = useState([]);
   const [models, setModels] = useState([]);
   const [modelId, setModelId] = useState('');
+  const [provider, setProvider] = useState('');
   const [modelsLoading, setModelsLoading] = useState(true);
   const [quality, setQuality] = useState('professional');
   const [aspect, setAspect] = useState('16:9');
@@ -157,13 +164,17 @@ export default function ChatPage() {
   const [actionsOpen, setActionsOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [dragOver, setDragOver] = useState(false);
-  const [statusText, setStatusText] = useState('');
+  const [loadingCapability, setLoadingCapability] = useState('');
   const imageInputRef = useRef(null);
   const docInputRef = useRef(null);
   const anyInputRef = useRef(null);
   const promptRef = useRef(null);
   const attachWrapRef = useRef(null);
   const recognitionRef = useRef(null);
+  const abortRef = useRef(null);
+  const jobUnsubRef = useRef(null);
+  const previewUrlsRef = useRef([]);
+  const stopRequestedRef = useRef(false);
 
   useEffect(() => {
     getWallet().then((d) => setWallet(d.wallet)).catch(() => {});
@@ -186,6 +197,29 @@ export default function ChatPage() {
       .catch((err) => setError(err.message));
   }, [conversationId]);
 
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      jobUnsubRef.current?.();
+      previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, []);
+
+  useEffect(() => {
+    if (busy || !conversationId) return;
+    const pending = [...messages]
+      .reverse()
+      .find(
+        (msg) =>
+          msg.role === 'assistant' &&
+          msg.generationJobId &&
+          ['queued', 'processing'].includes(msg.metadata?.jobStatus)
+      );
+    if (!pending) return;
+    if (jobUnsubRef.current && activeJob?.id === pending.generationJobId) return;
+    watchJob(pending.generationJobId, conversationId, pending.metadata?.capability);
+  }, [conversationId, messages, busy, activeJob?.id]);
+
   const selectedCapability = capability || 'chat';
 
   useEffect(() => {
@@ -198,8 +232,10 @@ export default function ChatPage() {
       setModels(next);
       setModelId((current) => {
         if (current && next.some((m) => m.modelId === current)) return current;
-        if (d.modelId && next.some((m) => m.modelId === d.modelId)) return d.modelId;
-        return next[0]?.modelId || d.modelId || '';
+        const routed = next.find((m) => m.modelId === d.modelId);
+        const first = routed || next[0];
+        if (first?.provider) setProvider(first.provider);
+        return first?.modelId || d.modelId || '';
       });
     };
     listChatModels({ capability: selectedCapability, quality })
@@ -212,7 +248,10 @@ export default function ChatPage() {
         await new Promise((resolve) => setTimeout(resolve, 700));
         if (cancelled) return;
         try {
-          const d = await listChatModels({ capability: selectedCapability, quality });
+          const d = await listChatModels({
+            capability: selectedCapability,
+            quality,
+          });
           if (!cancelled) applyModels(d);
         } catch {
           if (cancelled) return;
@@ -225,7 +264,7 @@ export default function ChatPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedCapability, quality]);
+  }, [selectedCapability, quality, admin]);
 
   const readyNote = useMemo(() => {
     const notReady = caps.filter((c) => !c.ready).map((c) => c.label);
@@ -234,12 +273,18 @@ export default function ChatPage() {
   }, [caps]);
 
   const routed = caps.find((c) => c.capability === selectedCapability);
-  const selectedModel = models.find((m) => m.modelId === modelId);
+  const visibleModels = admin && provider ? models.filter((m) => m.provider === provider) : models;
+  const selectedModel = visibleModels.find((m) => m.modelId === modelId)
+    || models.find((m) => m.modelId === modelId && (!provider || m.provider === provider))
+    || visibleModels[0]
+    || models[0];
   const estimatedCredits = modelsLoading
     ? DEFAULT_CREDIT_COSTS[selectedCapability] ?? 1
     : selectedModel?.creditCost ?? DEFAULT_CREDIT_COSTS[selectedCapability] ?? 1;
-  const insufficient = wallet && estimatedCredits > wallet.available;
-  const emptyHome = !messages.length && !conversationId;
+  const insufficient = wallet && !wallet.adminExempt && !admin && estimatedCredits > wallet.available;
+  const jobRunning = isJobRunning(activeJob);
+  const generating = busy || jobRunning;
+  const emptyHome = !messages.length && !conversationId && !generating;
   const modelLabel = modelsLoading
     ? 'Loading models…'
     : !capability
@@ -349,67 +394,243 @@ export default function ChatPage() {
     recognition.start();
   }
 
+  function clearPreviews() {
+    previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    previewUrlsRef.current = [];
+  }
+
+  function watchJob(jobId, convId, capabilityHint) {
+    jobUnsubRef.current?.();
+    setActiveJob((current) => ({ ...(current || {}), id: jobId, status: current?.status || 'queued' }));
+    if (capabilityHint) setLoadingCapability(capabilityHint);
+    jobUnsubRef.current = subscribeJobEvents(jobId, async (evt) => {
+      if (!['succeeded', 'failed', 'canceled'].includes(evt.status)) {
+        setActiveJob((current) => ({ ...(current || {}), ...evt, id: jobId }));
+        return;
+      }
+      try {
+        const job = await getGeneration(jobId, { refresh: true });
+        setActiveJob(job);
+        const fresh = await getConversation(convId);
+        setMessages(fresh.messages || []);
+      } catch {
+        setActiveJob((current) => ({ ...(current || {}), ...evt, id: jobId }));
+      } finally {
+        setLoadingCapability('');
+        jobUnsubRef.current?.();
+        jobUnsubRef.current = null;
+      }
+    });
+  }
+
+  async function recoverStoppedTurn(convId, promptText) {
+    let id = convId;
+    if (!id) {
+      const conversations = await listConversations().catch(() => []);
+      const latest = conversations[0];
+      const title = String(promptText || '').slice(0, 80);
+      if (latest && (!title || latest.title === title || latest.title === 'New chat')) id = latest.id;
+    }
+    if (!id) return false;
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1200));
+      const conv = await getConversation(id).catch(() => null);
+      const next = conv?.messages || [];
+      const lastUser = [...next].reverse().find((msg) => msg.role === 'user');
+      const assistant = [...next].reverse().find((msg) => msg.role === 'assistant');
+      const matchesPrompt = !promptText || lastUser?.content === promptText;
+      if (
+        matchesPrompt &&
+        lastUser &&
+        assistant &&
+        next.indexOf(assistant) > next.indexOf(lastUser) &&
+        assistant.content &&
+        assistant.content !== 'Stopped.'
+      ) {
+        if (id !== conversationId) setParams({ c: id });
+        setMessages(next);
+        getWallet().then((data) => setWallet(data.wallet)).catch(() => {});
+        window.dispatchEvent(new Event('adcraft:wallet'));
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async function stopGeneration() {
+    stopRequestedRef.current = true;
+    abortRef.current?.abort();
+    const jobId = activeJob?.id;
+    if (jobId && isJobRunning(activeJob)) {
+      try {
+        const job = await cancelGeneration(jobId);
+        setActiveJob(job);
+        jobUnsubRef.current?.();
+        jobUnsubRef.current = null;
+        if (conversationId) {
+          const fresh = await getConversation(conversationId);
+          setMessages(fresh.messages || []);
+        }
+      } catch {
+        setMessages((current) =>
+          current.map((msg, index) =>
+            index === current.length - 1 && msg.role === 'assistant'
+              ? { ...msg, content: 'Stopped.', metadata: { ...(msg.metadata || {}), pending: false, stopped: true } }
+              : msg
+          )
+        );
+      }
+    } else {
+      setMessages((current) => {
+        if (!current.length) return current;
+        const last = current[current.length - 1];
+        if (last.role !== 'assistant' || !last.metadata?.pending) return current;
+        return [
+          ...current.slice(0, -1),
+          { ...last, content: 'Stopped.', metadata: { ...(last.metadata || {}), pending: false, stopped: true } },
+        ];
+      });
+    }
+    setBusy(false);
+    setLoadingCapability('');
+  }
+
   async function submitPrompt(nextPrompt, extras = {}) {
-    if (!nextPrompt.trim() || busy || modelsLoading) return;
+    if (!nextPrompt.trim() || generating || modelsLoading) return;
+    const requestFiles = extras.files || files;
+    const sourceImage = extras.inputImageUrl || inputImageUrl || '';
+    const guessed = guessCapability({
+      capability: extras.capability || capability,
+      prompt: nextPrompt,
+      hasImage: Boolean(sourceImage || requestFiles.some((file) => String(file.type || '').startsWith('image/'))),
+      hasDocument: requestFiles.some((file) => file.type === 'application/pdf' || String(file.type || '').startsWith('text/')),
+      routeCapability,
+    });
+    const previewAttachments = [];
+    requestFiles.forEach((file) => {
+      if (String(file.type || '').startsWith('image/')) {
+        const url = URL.createObjectURL(file);
+        previewUrlsRef.current.push(url);
+        previewAttachments.push({ kind: 'image', name: file.name, url });
+      } else {
+        previewAttachments.push({ kind: 'document', name: file.name, url: null });
+      }
+    });
+    if (sourceImage) previewAttachments.push({ kind: 'image', name: 'Source image', url: sourceImage });
+
+    const pendingKey = `pending-${Date.now()}`;
+    stopRequestedRef.current = false;
+    abortRef.current?.abort();
+    abortRef.current = new AbortController();
     setBusy(true);
     setError('');
-    setStatusText('Detecting capability and reserving credits…');
+    setLoadingCapability(guessed);
+    setActiveJob(null);
+    setLastPrompt(nextPrompt.trim());
+    setPrompt('');
+    setFiles([]);
+    setModelMenuOpen(false);
+    setMessages((current) => [
+      ...current,
+      {
+        id: `${pendingKey}-user`,
+        role: 'user',
+        content: nextPrompt.trim(),
+        metadata: { capability: guessed, attachments: previewAttachments },
+      },
+      {
+        id: `${pendingKey}-assistant`,
+        role: 'assistant',
+        content: '',
+        metadata: { pending: true, capability: guessed },
+      },
+    ]);
+
     try {
-      const data = await sendChatMessage({
-        prompt: nextPrompt.trim(),
-        conversationId: conversationId || undefined,
-        capability: extras.capability || capability || undefined,
-        files: extras.files || files,
-        durationSec,
-        enableAudio,
-        resolution: '720p',
-        videoAspectRatio: aspect,
-        voiceLanguage,
-        quality,
-        modelId: extras.modelId || modelId || undefined,
-        inputImageUrl: extras.inputImageUrl || inputImageUrl || undefined,
-        clientRequestId: `chat-${Date.now()}`,
-      });
+      const data = await sendChatMessage(
+        {
+          prompt: nextPrompt.trim(),
+          conversationId: conversationId || undefined,
+          capability: extras.capability || capability || undefined,
+          files: requestFiles,
+          durationSec,
+          enableAudio,
+          resolution: '720p',
+          videoAspectRatio: aspect,
+          voiceLanguage,
+          quality,
+          modelId: extras.modelId || (extras.capability || capability ? modelId : undefined) || undefined,
+          provider: admin && (extras.capability || capability) ? selectedModel?.provider || provider || undefined : undefined,
+          inputImageUrl: sourceImage || undefined,
+          clientRequestId: `chat-${Date.now()}`,
+        },
+        { signal: abortRef.current.signal }
+      );
+      if (stopRequestedRef.current) {
+        if (data.result?.jobId) {
+          await cancelGeneration(data.result.jobId).catch(() => {});
+        }
+        if (data.conversationId) {
+          if (data.conversationId !== conversationId) setParams({ c: data.conversationId });
+          const conv = await getConversation(data.conversationId);
+          setMessages(conv.messages || []);
+        }
+        setWallet(data.wallet);
+        window.dispatchEvent(new Event('adcraft:wallet'));
+        return;
+      }
       setWallet(data.wallet);
       window.dispatchEvent(new Event('adcraft:wallet'));
-      setModelMenuOpen(false);
-      setLastPrompt(nextPrompt.trim());
-      setPrompt('');
-      setFiles([]);
       if (data.conversationId && data.conversationId !== conversationId) {
         setParams({ c: data.conversationId });
       }
       const conv = await getConversation(data.conversationId);
+      clearPreviews();
       setMessages(conv.messages || []);
       if (data.result?.failed) {
         setError(data.result.error || 'The request could not be completed.');
-        setStatusText('');
+        setLoadingCapability('');
       } else if (data.result?.jobId) {
-        setStatusText('Generation started. Waiting for provider progress…');
-        setActiveJob({ id: data.result.jobId });
-        subscribeJobEvents(data.result.jobId, async (evt) => {
-          setStatusText(
-            evt.progress?.message ||
-              (evt.status ? `Generation ${evt.status}` : 'Generation in progress')
-          );
-          if (['succeeded', 'failed', 'canceled'].includes(evt.status)) {
-            const job = await getGeneration(data.result.jobId, { refresh: true });
-            setActiveJob(job);
-            const fresh = await getConversation(data.conversationId);
-            setMessages(fresh.messages || []);
-            setStatusText(evt.status === 'succeeded' ? 'Generation complete.' : `Generation ${evt.status}.`);
-          } else {
-            setActiveJob((j) => ({ ...(j || {}), ...evt }));
-          }
-        });
+        const started = await getGeneration(data.result.jobId, { refresh: false }).catch(() => null);
+        setActiveJob(started || { id: data.result.jobId, status: 'queued' });
+        setLoadingCapability(data.intent?.capability || guessed);
+        watchJob(data.result.jobId, data.conversationId, data.intent?.capability || guessed);
       } else {
-        setStatusText('Response ready.');
+        setLoadingCapability('');
       }
     } catch (err) {
-      setError(err.message);
-      setStatusText('');
+      if (err.code === 'ABORTED' || stopRequestedRef.current) {
+        setMessages((current) => {
+          if (!current.length) return current;
+          const last = current[current.length - 1];
+          if (last.role !== 'assistant') return current;
+          return [
+            ...current.slice(0, -1),
+            { ...last, content: 'Stopped.', metadata: { ...(last.metadata || {}), pending: false, stopped: true } },
+          ];
+        });
+        setError('');
+        await recoverStoppedTurn(conversationId, nextPrompt.trim());
+      } else {
+        setError(err.message);
+        setMessages((current) => {
+          if (!current.length) return current;
+          const last = current[current.length - 1];
+          if (last.role !== 'assistant' || !last.metadata?.pending) return current;
+          return [
+            ...current.slice(0, -1),
+            {
+              ...last,
+              content: err.message || 'The request could not be completed.',
+              metadata: { ...(last.metadata || {}), pending: false, failed: true },
+            },
+          ];
+        });
+      }
+      setLoadingCapability('');
     } finally {
       setBusy(false);
+      abortRef.current = null;
     }
   }
 
@@ -448,7 +669,9 @@ export default function ChatPage() {
           messages={messages}
           activeJob={activeJob}
           busy={busy}
-          statusText={statusText}
+          generating={generating}
+          loadingCapability={loadingCapability}
+          onStop={stopGeneration}
           onEditImage={(url) => {
             setCapability('image_edit');
             setInputImageUrl(url);
@@ -468,13 +691,6 @@ export default function ChatPage() {
             })
           }
         />
-      ) : null}
-
-      {busy || (activeJob && ['queued', 'processing'].includes(activeJob.status)) ? (
-        <div className="status-banner" role="status" aria-live="polite">
-          {busy ? 'Working on your request… ' : ''}
-          {statusText || 'Preparing generation status…'}
-        </div>
       ) : null}
 
       {error && messages[messages.length - 1]?.content !== error ? (
@@ -653,14 +869,20 @@ export default function ChatPage() {
             >
               <Mic className="h-4 w-4" aria-hidden />
             </button>
-            <button
-              type="submit"
-              disabled={busy || !prompt.trim() || modelsLoading}
-              className="send-btn"
-              aria-label={busy ? 'Sending' : 'Send'}
-            >
-              {busy ? <Sparkles className="h-4 w-4 animate-pulse-soft" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
-            </button>
+            {generating ? (
+              <button type="button" className="stop-btn" onClick={stopGeneration} aria-label="Stop generation" title="Stop generation">
+                <span className="stop-square" aria-hidden />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!prompt.trim() || modelsLoading}
+                className="send-btn"
+                aria-label="Send"
+              >
+                <Send className="h-4 w-4" aria-hidden />
+              </button>
+            )}
           </div>
         </div>
 
@@ -675,21 +897,43 @@ export default function ChatPage() {
                   ))}
                 </select>
               </label>
+              {admin ? (
+                <label className="text-xs font-semibold text-[var(--muted)]">
+                  Provider
+                  <select
+                    className="field-control mt-1"
+                    value={provider}
+                    onChange={(e) => {
+                      setProvider(e.target.value);
+                      setModelId('');
+                    }}
+                  >
+                    <option value="">All enabled providers</option>
+                    {[...new Set(models.map((m) => m.provider).filter(Boolean))].map((name) => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               <label className="text-xs font-semibold text-[var(--muted)]">
                 AI model
                 <select
                   className="field-control mt-1"
-                  value={modelsLoading ? '' : modelId}
-                  onChange={(e) => setModelId(e.target.value)}
+                  value={modelsLoading ? '' : `${selectedModel?.provider || provider || ''}::${modelId}`}
+                  onChange={(e) => {
+                    const [nextProvider, nextModel] = e.target.value.split('::');
+                    if (nextProvider) setProvider(nextProvider);
+                    setModelId(nextModel || e.target.value);
+                  }}
                   disabled={modelsLoading}
                   aria-busy={modelsLoading}
                 >
                   {modelsLoading ? (
                     <option value="">Loading models…</option>
-                  ) : models.length ? (
-                    models.map((m) => (
-                      <option key={m.id || m.modelId} value={m.modelId}>
-                        {m.displayName} · {m.creditCost ?? 1} credits
+                  ) : visibleModels.length ? (
+                    visibleModels.map((m) => (
+                      <option key={m.id || `${m.provider}:${m.modelId}`} value={`${m.provider || ''}::${m.modelId}`}>
+                        {admin ? `${m.provider} · ` : ''}{m.displayName} · {m.creditCost ?? 1} credits
                       </option>
                     ))
                   ) : (
@@ -763,7 +1007,7 @@ export default function ChatPage() {
               {lastPrompt ? (
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={generating}
                   onClick={() => submitPrompt(lastPrompt, { inputImageUrl: lastImageUrl() })}
                   className="rounded-full border border-[var(--borderline)] px-3 py-1.5 text-xs disabled:opacity-50"
                 >
@@ -772,9 +1016,11 @@ export default function ChatPage() {
               ) : null}
             </div>
             <p className={`text-xs ${insufficient ? 'text-[var(--danger)]' : 'text-[var(--muted)]'}`}>
-              Estimated {estimatedCredits} credit{estimatedCredits === 1 ? '' : 's'}
-              {wallet ? ` · ${wallet.available} available` : ''}
-              {routed ? ` · ${routed.provider}` : ''}
+              {admin || wallet?.adminExempt
+                ? 'Admin generation is not limited by the user credit wallet'
+                : `Estimated ${estimatedCredits} credit${estimatedCredits === 1 ? '' : 's'}`}
+              {wallet && !(admin || wallet?.adminExempt) ? ` · ${wallet.available} available` : ''}
+              {selectedModel?.provider || routed ? ` · ${selectedModel?.provider || routed.provider}` : ''}
             </p>
           </div>
         ) : null}

@@ -1,6 +1,8 @@
 import { cancelGeneration, retryPromoScenes } from '../services/generationService';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import ResponseLoader from './ResponseLoader';
+import { loadingLabel } from '../utils/responseStatus';
 
 export default function JobResult({ job, adminView = false, onCanceled }) {
   const [retrying, setRetrying] = useState(false);
@@ -109,22 +111,46 @@ export default function JobResult({ job, adminView = false, onCanceled }) {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <StatusPill status={view.status} />
-        <span className="text-[var(--muted)] font-mono-ui text-xs">
-          via <strong className="text-[var(--ink)] font-semibold">{view.provider}</strong>
-        </span>
-        {view.durationSec ? (
-          <span className="text-[var(--muted)] font-mono-ui text-xs">{view.durationSec}s</span>
-        ) : null}
-        <span className="text-[var(--muted)] font-mono-ui text-xs truncate max-w-full">
-          {view.model}
-        </span>
-      </div>
+      {adminView ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <StatusPill status={view.status} />
+          <span className="text-[var(--muted)] font-mono-ui text-xs">
+            via <strong className="text-[var(--ink)] font-semibold">{view.provider}</strong>
+          </span>
+          {view.durationSec ? (
+            <span className="text-[var(--muted)] font-mono-ui text-xs">{view.durationSec}s</span>
+          ) : null}
+          <span className="text-[var(--muted)] font-mono-ui text-xs truncate max-w-full">
+            {view.model}
+          </span>
+        </div>
+      ) : (
+        <StatusPill
+          status={view.status}
+          label={
+            view.status === 'queued' || view.status === 'processing'
+              ? 'Generating'
+              : view.status === 'succeeded'
+                ? 'Ready'
+                : view.status === 'canceled'
+                  ? 'Stopped'
+                  : view.status === 'failed'
+                    ? 'Failed'
+                    : view.status
+          }
+        />
+      )}
 
       <p className="text-sm text-[var(--muted)] leading-relaxed">{view.prompt}</p>
 
-      {progress && (
+      {!adminView && (view.status === 'queued' || view.status === 'processing') ? (
+        <ResponseLoader
+          label={loadingLabel('', view.type)}
+          skeleton={view.type === 'video' ? 'video' : view.type === 'audio' ? 'audio' : 'image'}
+        />
+      ) : null}
+
+      {adminView && progress && (
         <div className="rounded-xl border border-[var(--borderline)] bg-[var(--canvas)] px-3.5 py-3 text-sm">
           <div className="flex justify-between gap-2 mb-1.5">
             <span className="font-medium capitalize text-[var(--ink)]">
@@ -191,7 +217,7 @@ export default function JobResult({ job, adminView = false, onCanceled }) {
                           onClick={() =>
                             downloadUrl(url, `adcraft-scene-${view.id}-${s.index + 1}.mp4`)
                           }
-                          className="rounded-full bg-[var(--ink)] text-white px-3 py-1.5 font-semibold hover:opacity-90"
+                          className="ink-btn rounded-full px-3 py-1.5 font-semibold hover:opacity-90"
                         >
                           Download scene
                         </button>
@@ -245,7 +271,7 @@ export default function JobResult({ job, adminView = false, onCanceled }) {
           onClick={onCancel}
           className="rounded-full border border-[var(--borderline)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold hover:bg-[var(--recessed)] disabled:opacity-60"
         >
-          {canceling ? 'Canceling…' : 'Cancel generation'}
+          {canceling ? 'Stopping…' : 'Stop generation'}
         </button>
       ) : null}
 
@@ -296,9 +322,9 @@ export default function JobResult({ job, adminView = false, onCanceled }) {
         </div>
       )}
 
-      {(view.status === 'queued' || view.status === 'processing') && !progress && (
+      {adminView && (view.status === 'queued' || view.status === 'processing') && !progress && (
         <p className="text-sm text-[var(--muted)] animate-pulse-soft">
-          Generating… status updates automatically.
+          Generating…
         </p>
       )}
 
@@ -324,7 +350,7 @@ export default function JobResult({ job, adminView = false, onCanceled }) {
           <button
             type="button"
             onClick={downloadAsset}
-            className="rounded-full bg-[var(--ink)] text-white px-4 py-2 font-semibold hover:opacity-90"
+            className="ink-btn rounded-full px-4 py-2 font-semibold hover:opacity-90"
           >
             {view.type === 'video' ? 'Download MP4' : 'Download image'}
           </button>
@@ -342,22 +368,9 @@ export default function JobResult({ job, adminView = false, onCanceled }) {
   );
 }
 
-function StatusPill({ status }) {
-  const colors = {
-    queued: 'bg-amber-950 text-amber-200',
-    pending: 'bg-amber-950 text-amber-200',
-    processing: 'bg-sky-950 text-sky-200',
-    succeeded: 'bg-[var(--forest-tint)] text-[var(--ink)]',
-    failed: 'bg-red-950 text-red-200',
-    canceled: 'bg-zinc-800 text-zinc-200',
-  };
-  return (
-    <span
-      className={`rounded-full px-2.5 py-1 text-xs font-semibold uppercase tracking-wide font-mono-ui ${
-        colors[status] || colors.queued
-      }`}
-    >
-      {status}
-    </span>
-  );
+function StatusPill({ status, label }) {
+  const tone = ['queued', 'pending', 'processing', 'succeeded', 'failed', 'canceled'].includes(status)
+    ? status
+    : 'queued';
+  return <span className={`status-pill is-${tone}`}>{label || status}</span>;
 }

@@ -7,6 +7,7 @@ import StudioPage from './pages/StudioPage';
 import HistoryPage from './pages/HistoryPage';
 import AdminPage from './pages/AdminPage';
 import AdminGenerationHistoryPage from './pages/AdminGenerationHistoryPage';
+import AdminStudioPage from './pages/AdminStudioPage';
 import ChatPage from './pages/ChatPage';
 import CreditsPage from './pages/CreditsPage';
 import PricingPage from './pages/PricingPage';
@@ -55,6 +56,7 @@ export default function App() {
         <Route path="pricing" element={<PricingPage />} />
         <Route path="billing" element={<BillingPage />} />
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="admin/studio" element={<AdminStudioPage />} />
         <Route path="admin/history" element={<AdminGenerationHistoryPage />} />
         <Route path="admin" element={<AdminPage />} />
       </Route>

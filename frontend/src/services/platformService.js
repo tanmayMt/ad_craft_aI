@@ -10,7 +10,7 @@ export async function getConversation(id) {
   return data.data.conversation;
 }
 
-export async function sendChatMessage(payload) {
+export async function sendChatMessage(payload, { signal } = {}) {
   const form = new FormData();
   form.append('prompt', payload.prompt);
   if (payload.conversationId) form.append('conversationId', payload.conversationId);
@@ -23,9 +23,10 @@ export async function sendChatMessage(payload) {
   if (payload.voiceLanguage) form.append('voiceLanguage', payload.voiceLanguage);
   if (payload.quality) form.append('quality', payload.quality);
   if (payload.modelId) form.append('modelId', payload.modelId);
+  if (payload.provider) form.append('provider', payload.provider);
   if (payload.inputImageUrl) form.append('inputImageUrl', payload.inputImageUrl);
   for (const file of payload.files || []) form.append('files', file);
-  const { data } = await api.post('/chat/messages', form);
+  const { data } = await api.post('/chat/messages', form, { signal });
   return data.data;
 }
 
@@ -34,8 +35,8 @@ export async function getCapabilities() {
   return data.data;
 }
 
-export async function listChatModels({ capability, quality } = {}) {
-  const { data } = await api.get('/chat/models', { params: { capability, quality } });
+export async function listChatModels({ capability, quality, provider } = {}) {
+  const { data } = await api.get('/chat/models', { params: { capability, quality, provider } });
   return data.data;
 }
 

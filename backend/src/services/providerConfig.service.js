@@ -317,6 +317,8 @@ const AUDIT_LABELS = {
   'api_key.test_failed': 'API key connection test failed',
   'api_key.reveal': 'Revealed an API key after re-authentication',
   'api_key.reveal_denied': 'API key reveal denied (wrong password)',
+  'admin.generation': 'Admin generation',
+  'capability.routing.update': 'Updated capability routing',
 };
 
 async function enrichAuditRows(audit) {
@@ -343,7 +345,7 @@ async function enrichAuditRows(audit) {
       id: a.id,
       action: a.action,
       label: AUDIT_LABELS[a.action] || a.action.replace(/\./g, ' '),
-      status: details.error ? 'failed' : 'success',
+      status: details.error || details.outcome === 'failed' ? 'failed' : 'success',
       provider: provider || null,
       details: a.details,
       adminUserId: a.adminUserId,

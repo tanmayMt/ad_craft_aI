@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom';
+import { isAdminRole } from '../utils/adminRole';
 import {
   Sparkles,
   Clapperboard,
@@ -55,6 +56,7 @@ const NAV_GROUPS = [
     label: 'Admin',
     adminOnly: true,
     items: [
+      { to: '/admin/studio', label: 'Admin AI Studio', icon: Sparkles },
       { to: '/admin/history', label: 'Generation Activity', icon: Activity },
       { to: '/admin', label: 'Admin Console', icon: LayoutDashboard, end: true },
     ],
@@ -160,8 +162,10 @@ function UserFooter({ user, onLogout }) {
             {user?.name || 'Account'}
           </div>
           <div className="truncate text-[11px] text-[var(--muted)]">{user?.email}</div>
-          {user?.role === 'admin' ? (
-            <div className="mt-0.5 text-[10px] uppercase tracking-wide text-[var(--forest)]">Admin</div>
+          {isAdminRole(user?.role) ? (
+            <div className="mt-0.5 text-[10px] uppercase tracking-wide text-[var(--forest)]">
+              {String(user.role).toLowerCase().includes('super') ? 'Super Admin' : 'Admin'}
+            </div>
           ) : null}
         </div>
       </div>
@@ -179,7 +183,7 @@ function UserFooter({ user, onLogout }) {
 }
 
 export default function AppSidebar({ open, onClose, user, onLogout }) {
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = isAdminRole(user?.role);
 
   return (
     <>

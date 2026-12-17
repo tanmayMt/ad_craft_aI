@@ -62,6 +62,8 @@ const createSchema = z.object({
   videoAspectRatio: z
     .enum(['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'])
     .optional(),
+  provider: z.string().max(40).optional(),
+  modelId: z.string().max(200).optional(),
 });
 
 const estimateSchema = z.object({
@@ -73,8 +75,21 @@ const estimateSchema = z.object({
   videoMode: z.enum(['simple', 'promo', 'seedance']).optional(),
 });
 
+function adminOverrides(req, body) {
+  const { isAdminRole } = require('../services/adminAccess.service');
+  if (!body.provider && !body.modelId) return {};
+  if (!isAdminRole(req.user.role)) {
+    throw new AppError('Only an admin can choose a provider or model.', 403, 'FORBIDDEN');
+  }
+  return {
+    providerOverride: body.provider || null,
+    modelOverride: body.modelId || null,
+  };
+}
+
 async function create(req, res) {
   const body = createSchema.parse(req.body);
+  const overrides = adminOverrides(req, body);
 
   let inputImageUrl = body.inputImageUrl || null;
 
@@ -115,6 +130,7 @@ async function create(req, res) {
         enableAudio: body.enableAudio !== false,
         resolution: body.resolution || '720p',
         videoAspectRatio: body.videoAspectRatio || '16:9',
+        ...overrides,
       });
       return ok(res, { job }, 201);
     }
@@ -133,6 +149,7 @@ async function create(req, res) {
       voiceScript: body.voiceScript || '',
       musicPrompt: body.musicPrompt || '',
       clientRequestId: body.clientRequestId,
+      ...overrides,
     });
     return ok(res, { job }, 201);
   }
@@ -149,6 +166,7 @@ async function create(req, res) {
     aspectRatio: body.aspectRatio,
     seed: body.seed,
     clientRequestId: body.clientRequestId,
+    ...overrides,
   });
 
   return ok(res, { job }, 201);

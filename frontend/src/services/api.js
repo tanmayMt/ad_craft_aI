@@ -28,6 +28,11 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
+    if (err.code === 'ERR_CANCELED' || err.name === 'CanceledError' || err.name === 'AbortError') {
+      const error = new Error('Stopped');
+      error.code = 'ABORTED';
+      return Promise.reject(error);
+    }
     const payload = err.response?.data?.error;
     const message = payload?.message || err.message || 'Request failed';
     const error = new Error(message);

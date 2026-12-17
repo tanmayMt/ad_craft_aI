@@ -25,6 +25,7 @@ const sendSchema = z.object({
   voiceLanguage: z.enum(['en', 'bn', 'hi']).optional(),
   quality: z.string().optional(),
   modelId: z.string().max(200).optional(),
+  provider: z.string().max(40).optional(),
   inputImageUrl: z.string().url().optional(),
 });
 
@@ -134,6 +135,10 @@ async function createConversation(req, res) {
 
 async function sendMessage(req, res) {
   const body = sendSchema.parse(req.body);
+  const { isAdminRole } = require('../services/adminAccess.service');
+  if (body.provider && !isAdminRole(req.user.role)) {
+    throw new AppError('Only an admin can choose a provider.', 403, 'FORBIDDEN');
+  }
   const files = [];
   for (const file of req.files || []) {
     files.push(await toAttachment(file));
@@ -200,7 +205,7 @@ async function sendMessage(req, res) {
       intent,
       result: { failed: true, error: err.message || 'The request could not be completed.' },
       message,
-      wallet,
+      wallet: { ...wallet, adminExempt: isAdminRole(req.user.role) },
     });
   }
 
@@ -229,14 +234,24 @@ async function sendMessage(req, res) {
   });
 
   const wallet = await getWallet(req.user.id);
-  return ok(res, { conversationId: conversation.id, intent, result, message, wallet });
+  return ok(res, {
+    conversationId: conversation.id,
+    intent,
+    result,
+    message,
+    wallet: { ...wallet, adminExempt: isAdminRole(req.user.role) },
+  });
 }
 
 async function wallet(req, res) {
   await ensureSignupGrant(req.user.id);
+  const { isAdminRole } = require('../services/adminAccess.service');
   const data = await getWallet(req.user.id);
   const transactions = await listTransactions(req.user.id);
-  return ok(res, { wallet: data, transactions });
+  return ok(res, {
+    wallet: { ...data, adminExempt: isAdminRole(req.user.role) },
+    transactions,
+  });
 }
 
 async function capabilities(_req, res) {
@@ -253,9 +268,15 @@ async function capabilities(_req, res) {
 }
 
 async function chatModels(req, res) {
+  const { isAdminRole } = require('../services/adminAccess.service');
   const capability = String(req.query.capability || 'chat');
   const quality = req.query.quality ? String(req.query.quality) : undefined;
-  const data = await listModelsForCapability(capability, { quality });
+  const provider = req.query.provider ? String(req.query.provider) : undefined;
+  const data = await listModelsForCapability(capability, {
+    quality,
+    provider: isAdminRole(req.user.role) ? provider : undefined,
+    admin: isAdminRole(req.user.role),
+  });
   return ok(res, data);
 }
 
