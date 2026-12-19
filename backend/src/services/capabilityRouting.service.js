@@ -66,7 +66,7 @@ async function updateCapabilityRouting(patch, adminUserId) {
     }
     const provider = String(value.provider || '').toLowerCase();
     const modelId = String(value.modelId || '').trim();
-    if (!['replicate', 'fal', 'gemini', 'runware'].includes(provider)) {
+    if (!['replicate', 'fal', 'gemini', 'runware', 'openrouter'].includes(provider)) {
       throw new AppError(`Invalid provider for ${cap}`, 400, 'VALIDATION_ERROR');
     }
     if (!modelId) throw new AppError(`modelId required for ${cap}`, 400, 'VALIDATION_ERROR');

@@ -121,6 +121,7 @@ function toPublicJob(job, scenes = null) {
           : null,
     providerRequestCount: job.providerRequestCount ?? 0,
     estimatedCostUsd: job.estimatedCostUsd ?? null,
+    creditsCharged: job.creditsCharged ?? null,
     scenes: scenes
       ? scenes.map((s) => ({
           index: s.index,

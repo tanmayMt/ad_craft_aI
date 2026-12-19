@@ -15,6 +15,8 @@ import ModelsTab from '../components/admin/ModelsTab';
 import ApiKeysTab from '../components/admin/ApiKeysTab';
 import UsageLimitsTab from '../components/admin/UsageLimitsTab';
 import ActivityLogsTab from '../components/admin/ActivityLogsTab';
+import FinanceAnalyticsTab from '../components/admin/FinanceAnalyticsTab';
+import SmartRoutingTab from '../components/admin/SmartRoutingTab';
 import {
   BusinessOverviewTab,
   UsersAdminTab,
@@ -33,6 +35,8 @@ import {
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'business', label: 'Business Overview' },
+  { id: 'finance', label: 'Finance & Business Analytics' },
+  { id: 'smart-routing', label: 'Smart Routing' },
   { id: 'users', label: 'Users' },
   { id: 'plans', label: 'Plans' },
   { id: 'packages', label: 'Credit Packages' },
@@ -57,7 +61,7 @@ const TABS = [
  */
 export default function AdminPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState('business');
   const [dash, setDash] = useState(null);
   const [providers, setProviders] = useState(null);
   const [users, setUsers] = useState([]);
@@ -162,14 +166,13 @@ export default function AdminPage() {
             Admin
           </span>
           <span className="text-[var(--borderline)]">•</span>
-          <span className="font-mono-ui text-xs text-[var(--muted)]">AI Management</span>
+          <span className="font-mono-ui text-xs text-[var(--muted)]">Company dashboard</span>
         </div>
         <h1 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl lg:text-5xl text-[var(--ink)] leading-tight tracking-tight">
-          AI Management
+          Business dashboard
         </h1>
         <p className="text-sm text-[var(--muted)] max-w-3xl leading-relaxed">
-          Configure providers, models, keys, and usage limits without editing environment files.
-          Existing jobs keep their original provider and model.
+          See how the company earns: customers buy credits, the company pays for AI creations, and the difference is estimated profit.
         </p>
         <Link
           to="/admin/studio"
@@ -185,7 +188,7 @@ export default function AdminPage() {
         </p>
       )}
       {message && (
-        <p className="rounded-2xl border border-emerald-800 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200">
+        <p className="rounded-2xl border border-[var(--borderline)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--success)]">
           {message}
         </p>
       )}
@@ -278,7 +281,9 @@ export default function AdminPage() {
             />
           )}
           {tab === 'activity' && <ActivityLogsTab data={providers} />}
-          {tab === 'business' && <BusinessOverviewTab />}
+          {tab === 'business' && <BusinessOverviewTab models={providers?.models} />}
+          {tab === 'finance' && <FinanceAnalyticsTab onError={flashErr} onSuccess={flashOk} />}
+          {tab === 'smart-routing' && <SmartRoutingTab onError={flashErr} onSuccess={flashOk} />}
           {tab === 'users' && <UsersAdminTab />}
           {tab === 'plans' && <PlansAdminTab />}
           {tab === 'packages' && <PackagesAdminTab />}

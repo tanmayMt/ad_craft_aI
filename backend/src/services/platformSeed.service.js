@@ -60,6 +60,35 @@ async function ensurePlatformDefaults() {
     }
   }
 
+  const hasQualitySpread = await prisma.aiModelConfig.findFirst({
+    where: { qualityTier: { in: ['economy', 'premium'] } },
+    select: { id: true },
+  });
+  if (!hasQualitySpread) {
+    const qualityDefaults = [
+      ['replicate', 'black-forest-labs/flux-schnell', 'economy', 1],
+      ['gemini', 'gemini-3.1-flash-lite-image', 'economy', 1],
+      ['runware', 'bfl:flux@3-image-klein', 'economy', 1],
+      ['gemini', 'gemini-nano-banana-3', 'premium', null],
+      ['fal', 'fal-ai/nano-banana/edit', 'premium', null],
+      ['replicate', 'minimax/video-01', 'economy', null],
+      ['gemini', 'gemini-omni-1.2-flash', 'economy', null],
+      ['replicate', 'bytedance/seedance-2.5', 'premium', null],
+      ['fal', 'fal-ai/kling-video/v2.5-turbo/pro/image-to-video', 'premium', null],
+    ];
+    for (const [provider, modelId, qualityTier, creditCost] of qualityDefaults) {
+      await prisma.aiModelConfig.updateMany({
+        where: { provider, modelId },
+        data: creditCost == null ? { qualityTier } : { qualityTier, creditCost },
+      });
+    }
+  }
+
+  await prisma.aiModelConfig.updateMany({
+    where: { kind: 'image', qualityTier: 'economy' },
+    data: { creditCost: 1 },
+  });
+
   for (const [index, tpl] of TEMPLATES.entries()) {
     await prisma.aiTemplate.upsert({
       where: { slug: tpl.slug },

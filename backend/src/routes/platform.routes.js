@@ -6,6 +6,7 @@ const { asyncHandler } = require('../utils/asyncHandler');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const chat = require('../controllers/chat.controller');
 const platform = require('../controllers/platform.controller');
+const finance = require('../controllers/finance.controller');
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -43,6 +44,8 @@ router.get('/generations/:id/events', asyncHandler(platform.jobEvents));
 
 router.use('/admin/platform', requireAdmin);
 router.get('/admin/platform/overview', asyncHandler(platform.adminOverview));
+router.get('/admin/platform/business', asyncHandler(platform.adminBusiness));
+router.patch('/admin/platform/business', asyncHandler(platform.adminBusiness));
 router.get('/admin/platform/users', asyncHandler(platform.adminUsers));
 router.get('/admin/platform/plans', asyncHandler(platform.adminPlans));
 router.post('/admin/platform/plans', asyncHandler(platform.adminUpsertPlan));
@@ -60,5 +63,18 @@ router.get('/admin/platform/profit', asyncHandler(platform.adminProfit));
 router.get('/admin/platform/templates', asyncHandler(platform.adminTemplates));
 router.post('/admin/platform/templates', asyncHandler(platform.adminTemplates));
 router.patch('/admin/platform/models/pricing', asyncHandler(platform.adminModelPricing));
+
+// Finance, Infrastructure, Smart Routing, Pricing History, and Media Storage
+router.get('/admin/platform/expenses', asyncHandler(finance.listExpenses));
+router.post('/admin/platform/expenses', asyncHandler(finance.createExpense));
+router.patch('/admin/platform/expenses/:id', asyncHandler(finance.updateExpense));
+router.delete('/admin/platform/expenses/:id', asyncHandler(finance.deleteExpense));
+router.get('/admin/platform/infrastructure', asyncHandler(finance.getInfrastructure));
+router.patch('/admin/platform/infrastructure', asyncHandler(finance.patchInfrastructure));
+router.get('/admin/platform/smart-routing', asyncHandler(finance.getSmartRouting));
+router.patch('/admin/platform/smart-routing', asyncHandler(finance.patchSmartRouting));
+router.get('/admin/platform/pricing-history', asyncHandler(finance.getPricingHistory));
+router.get('/admin/platform/media', asyncHandler(finance.getMediaSummary));
+router.post('/admin/platform/media/cleanup', asyncHandler(finance.runMediaCleanup));
 
 module.exports = router;

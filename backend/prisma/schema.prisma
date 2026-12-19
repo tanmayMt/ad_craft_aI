@@ -96,6 +96,8 @@ model BusinessSettings {
   geminiLastDiscoveryError String?
   geminiMaxOutputTokens    Int       @default(4096)
   geminiTaskModels         Json?
+  smartRoutingConfig       Json?
+  infrastructureAssumptions Json?
   updatedAt                DateTime  @updatedAt
   updatedByUserId          String?
 }
@@ -512,4 +514,82 @@ model AiTemplate {
   sortOrder  Int      @default(0)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+}
+
+model FinancialExpense {
+  id              String   @id @default(cuid())
+  category        String
+  title           String
+  amountInr       Float
+  amountUsd       Float?
+  currency        String   @default("INR")
+  frequency       String   @default("monthly")
+  provider        String?
+  notes           String?
+  incurredAt      DateTime @default(now())
+  isActual        Boolean  @default(true)
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([category, incurredAt])
+  @@index([isActual, frequency])
+}
+
+model MediaAsset {
+  id              String    @id @default(cuid())
+  userId          String?
+  jobId           String?
+  storageProvider String    @default("cloudinary")
+  objectKey       String
+  publicUrl       String
+  mimeType        String?
+  sizeBytes       Int       @default(0)
+  retentionDays   Int       @default(30)
+  expiresAt       DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([jobId])
+  @@index([expiresAt, deletedAt])
+}
+
+model PricingHistory {
+  id                 String   @id @default(cuid())
+  modelConfigId      String?
+  provider           String
+  modelId            String
+  previousPricing    Json?
+  newPricing         Json?
+  previousCreditCost Int?
+  newCreditCost      Int?
+  changedByUserId    String?
+  reason             String?
+  createdAt          DateTime @default(now())
+
+  @@index([provider, modelId, createdAt])
+  @@index([createdAt])
+}
+
+model RoutingDecision {
+  id               String   @id @default(cuid())
+  jobId            String?
+  userId           String?
+  capability       String
+  selectionMode    String   @default("auto")
+  qualityTier      String   @default("standard")
+  selectedProvider String
+  selectedModelId  String
+  fallbackUsed     Boolean  @default(false)
+  attemptCount     Int      @default(1)
+  estimatedCostUsd Float?
+  actualCostUsd    Float?
+  candidates       Json?
+  reason           String?
+  createdAt        DateTime @default(now())
+
+  @@index([capability, createdAt])
+  @@index([selectedProvider, createdAt])
+  @@index([jobId])
 }

@@ -148,7 +148,7 @@ export default function ChatPage() {
   const [modelId, setModelId] = useState('');
   const [provider, setProvider] = useState('');
   const [modelsLoading, setModelsLoading] = useState(true);
-  const [quality, setQuality] = useState('professional');
+  const [quality, setQuality] = useState('economy');
   const [aspect, setAspect] = useState('16:9');
   const [durationSec, setDurationSec] = useState(8);
   const [enableAudio, setEnableAudio] = useState(true);
@@ -232,8 +232,9 @@ export default function ChatPage() {
       setModels(next);
       setModelId((current) => {
         if (current && next.some((m) => m.modelId === current)) return current;
+        const qualityMatch = quality ? next.find((m) => m.qualityTier === quality) : null;
         const routed = next.find((m) => m.modelId === d.modelId);
-        const first = routed || next[0];
+        const first = qualityMatch || routed || next[0];
         if (first?.provider) setProvider(first.provider);
         return first?.modelId || d.modelId || '';
       });
@@ -559,7 +560,7 @@ export default function ChatPage() {
           videoAspectRatio: aspect,
           voiceLanguage,
           quality,
-          modelId: extras.modelId || (extras.capability || capability ? modelId : undefined) || undefined,
+          modelId: extras.modelId || (admin && (extras.capability || capability) ? modelId : undefined) || undefined,
           provider: admin && (extras.capability || capability) ? selectedModel?.provider || provider || undefined : undefined,
           inputImageUrl: sourceImage || undefined,
           clientRequestId: `chat-${Date.now()}`,
@@ -655,7 +656,7 @@ export default function ChatPage() {
             Create Anything with AI
           </h1>
           <p className="text-sm text-[var(--muted)] sm:text-[15px]">
-            One Platform. Multiple AI Models. Endless Possibilities.
+            Describe what you want. Choose Image, Video, or Advertisement, then pick a quality.
           </p>
         </section>
       ) : (
@@ -822,7 +823,7 @@ export default function ChatPage() {
               setModelMenuOpen((v) => !v);
             }}
           >
-            <span className="truncate">{modelLabel}</span>
+            <span className="truncate">{admin ? modelLabel : quality === 'economy' ? 'Economy' : quality === 'premium' ? 'Premium' : 'Professional'}</span>
             <span aria-hidden className="text-[var(--muted)]">▾</span>
           </button>
           <div className="ml-auto flex items-center gap-1">
@@ -876,7 +877,7 @@ export default function ChatPage() {
             ) : (
               <button
                 type="submit"
-                disabled={!prompt.trim() || modelsLoading}
+                disabled={!prompt.trim() || modelsLoading || insufficient}
                 className="send-btn"
                 aria-label="Send"
               >
@@ -889,6 +890,7 @@ export default function ChatPage() {
         {modelMenuOpen ? (
           <div className="model-menu mt-3 space-y-3" role="dialog" aria-label="Model and generation settings">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {admin ? (
               <label className="text-xs font-semibold text-[var(--muted)]">
                 Capability
                 <select className="field-control mt-1" value={capability} onChange={(e) => setCapability(e.target.value)}>
@@ -897,6 +899,7 @@ export default function ChatPage() {
                   ))}
                 </select>
               </label>
+              ) : null}
               {admin ? (
                 <label className="text-xs font-semibold text-[var(--muted)]">
                   Provider
@@ -915,6 +918,7 @@ export default function ChatPage() {
                   </select>
                 </label>
               ) : null}
+              {admin ? (
               <label className="text-xs font-semibold text-[var(--muted)]">
                 AI model
                 <select
@@ -941,6 +945,7 @@ export default function ChatPage() {
                   )}
                 </select>
               </label>
+              ) : null}
               <label className="text-xs font-semibold text-[var(--muted)]">
                 Quality
                 <select className="field-control mt-1" value={quality} onChange={(e) => setQuality(e.target.value)}>
@@ -1017,23 +1022,67 @@ export default function ChatPage() {
             </div>
             <p className={`text-xs ${insufficient ? 'text-[var(--danger)]' : 'text-[var(--muted)]'}`}>
               {admin || wallet?.adminExempt
-                ? 'Admin generation is not limited by the user credit wallet'
-                : `Estimated ${estimatedCredits} credit${estimatedCredits === 1 ? '' : 's'}`}
-              {wallet && !(admin || wallet?.adminExempt) ? ` · ${wallet.available} available` : ''}
-              {selectedModel?.provider || routed ? ` · ${selectedModel?.provider || routed.provider}` : ''}
+                ? 'Admin generation is not limited by user credits'
+                : `This creation needs ${estimatedCredits} credit${estimatedCredits === 1 ? '' : 's'}`}
+              {wallet && !(admin || wallet?.adminExempt) ? ` · ${wallet.available} left` : ''}
             </p>
           </div>
         ) : null}
       </form>
 
+      <div className="flex flex-wrap items-center gap-2 px-1">
+        {[
+          { id: 'economy', label: 'Economy' },
+          { id: 'professional', label: 'Professional' },
+          { id: 'premium', label: 'Premium' },
+        ].map((mode) => (
+          <button
+            key={mode.id}
+            type="button"
+            className={`action-chip ${quality === mode.id ? 'is-active' : ''}`}
+            onClick={() => setQuality(mode.id)}
+          >
+            {mode.label}
+          </button>
+        ))}
+        <p className={`text-xs ${insufficient ? 'text-[var(--danger)]' : 'text-[var(--muted)]'}`}>
+          {admin || wallet?.adminExempt
+            ? 'Admin generation is not limited by user credits'
+            : `Needs ${estimatedCredits} credit${estimatedCredits === 1 ? '' : 's'}`}
+          {wallet && !(admin || wallet?.adminExempt) ? ` · ${wallet.available} left` : ''}
+        </p>
+      </div>
+
+      {insufficient ? (
+        <section className="upgrade-banner">
+          <div>
+            <p className="text-sm font-semibold">Not enough credits for this quality</p>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              This creation needs {estimatedCredits} credits and you have {wallet?.available ?? 0}. Choose Economy, or review upgrade plans.
+            </p>
+          </div>
+          <Link to="/pricing" className="btn-primary">See what you can buy</Link>
+        </section>
+      ) : null}
+
       {emptyHome ? (
         <section className="action-row" aria-label="Quick actions">
-          {(actionsOpen ? QUICK_ACTIONS : QUICK_ACTIONS.slice(0, PRIMARY_ACTION_COUNT)).map((action) => {
+          {[
+            { id: 'image_generation', label: 'Create Image', icon: Image, prompt: 'Create a realistic product image.' },
+            { id: 'text_to_video', label: 'Create Video', icon: Video, prompt: 'Generate a short cinematic video.' },
+            { id: 'image_generation', label: 'Create Advertisement', icon: Sparkles, prompt: 'Create a premium product advertisement image with studio lighting and space for a short tagline.' },
+            { id: 'chat', label: 'AI Chat', icon: MessageSquare, prompt: '' },
+          ].map((action) => {
             const Icon = action.icon;
-            const active = capability === action.id;
+            const adPrompt = /advertisement/i.test(prompt);
+            const active = action.label === 'Create Advertisement'
+              ? capability === action.id && adPrompt
+              : action.label === 'Create Image'
+                ? capability === action.id && !adPrompt
+                : capability === action.id;
             return (
               <button
-                key={action.id}
+                key={action.label}
                 type="button"
                 className={`action-chip ${active ? 'is-active' : ''}`}
                 onClick={() => applyQuickAction(action)}
@@ -1044,25 +1093,17 @@ export default function ChatPage() {
               </button>
             );
           })}
-          <button
-            type="button"
-            className="action-chip"
-            aria-expanded={actionsOpen}
-            onClick={() => setActionsOpen((open) => !open)}
-          >
-            {actionsOpen ? 'Show less' : 'More'}
-          </button>
         </section>
       ) : null}
 
       {emptyHome ? (
         <section className="upgrade-banner">
           <div>
-            <p className="text-sm font-semibold">Unlock more possibilities</p>
-            <p className="mt-1 text-xs text-[var(--muted)]">Affordable credit packs starting at ₹49</p>
+            <p className="text-sm font-semibold">You start with free credits</p>
+            <p className="mt-1 text-xs text-[var(--muted)]">Those credits are what you spend to create. The cost and your remaining balance are shown before you create.</p>
           </div>
           <Link to="/pricing" className="btn-primary">
-            Upgrade Plan
+            See plans and prices
           </Link>
         </section>
       ) : null}

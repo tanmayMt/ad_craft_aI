@@ -21,12 +21,20 @@ export function SectionCard({ title, description, children, actions }) {
   );
 }
 
+export function Panel({ title, subtitle, right, children }) {
+  return (
+    <SectionCard title={title} description={subtitle} actions={right}>
+      {children}
+    </SectionCard>
+  );
+}
+
 export function StatCard({ label, value, hint, tone }) {
   const toneClass =
     tone === 'danger'
       ? 'border-[color-mix(in_srgb,var(--danger)_40%,var(--borderline))] bg-[color-mix(in_srgb,var(--danger)_12%,var(--surface))]'
       : tone === 'ok'
-        ? 'border-emerald-800 bg-emerald-950/40'
+        ? 'border-[var(--borderline)] bg-[var(--surface)]'
         : 'border-[var(--line)] bg-[var(--recessed)]';
   return (
     <div className={`rounded-2xl border px-3.5 py-3 ${toneClass}`}>
@@ -76,9 +84,9 @@ export function ToggleField({ label, description, checked, onChange }) {
 export function Badge({ children, tone = 'neutral' }) {
   const tones = {
     neutral: 'bg-[var(--recessed)] text-[var(--muted)]',
-    ok: 'bg-emerald-950 text-emerald-200',
-    warn: 'bg-amber-950 text-amber-200',
-    danger: 'bg-red-950 text-red-200',
+    ok: 'bg-[var(--forest-tint)] text-[var(--success)]',
+    warn: 'bg-[var(--amber-bg)] text-[var(--amber-ink)]',
+    danger: 'bg-[var(--recessed)] text-[var(--danger)]',
     accent: 'bg-[var(--forest-tint)] text-[var(--ink)]',
   };
   return (

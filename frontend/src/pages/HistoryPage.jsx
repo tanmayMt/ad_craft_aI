@@ -28,7 +28,7 @@ export default function HistoryPage() {
           My Creations
         </h1>
         <p className="text-sm text-[var(--muted)] max-w-3xl leading-relaxed">
-          Past jobs keep their original provider and model even if Admin switches routing later.
+          Review your images and videos, including whether each one completed and how many credits it used.
         </p>
       </section>
 
@@ -38,7 +38,7 @@ export default function HistoryPage() {
       {!loading && !jobs.length && (
         <div className="rounded-2xl border border-dashed border-[var(--borderline)] bg-[var(--surface)] p-6 sm:p-10 text-center">
           <p className="text-sm font-medium text-[var(--ink)]">No generations yet</p>
-          <p className="text-xs text-[var(--muted)] mt-1">Create one in the Studio.</p>
+          <p className="text-xs text-[var(--muted)] mt-1">Create an image, video, or advertisement from the home screen.</p>
         </div>
       )}
 
@@ -48,6 +48,10 @@ export default function HistoryPage() {
             key={job.id}
             className="bg-[var(--surface)] border border-[var(--borderline)] rounded-2xl p-4 sm:p-5 shadow-sm min-w-0 overflow-hidden"
           >
+            <p className="mb-3 text-xs text-[var(--muted)]">
+              {job.type === 'video' ? 'Video' : 'Image'} · {job.status === 'succeeded' ? 'Completed' : job.status === 'failed' ? 'Failed' : job.status}
+              {job.creditsCharged != null ? ` · ${job.creditsCharged} credit${job.creditsCharged === 1 ? '' : 's'} used` : ''}
+            </p>
             <JobResult job={job} />
           </div>
         ))}

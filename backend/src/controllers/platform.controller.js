@@ -68,12 +68,24 @@ async function webhook(req, res) {
   return ok(res, result);
 }
 
+function templateCategory(template) {
+  const slug = String(template.slug || '');
+  if (slug.includes('restaurant')) return 'restaurants';
+  if (slug.includes('fashion')) return 'fashion';
+  if (slug.includes('real-estate')) return 'real-estate';
+  if (slug.includes('social') || slug.includes('instagram') || slug.includes('youtube')) return 'social';
+  if (slug.includes('product') || slug.includes('ecommerce')) return 'product-ads';
+  return 'social';
+}
+
 async function listTemplates(_req, res) {
   const templates = await prisma.aiTemplate.findMany({
     where: { enabled: true },
     orderBy: { sortOrder: 'asc' },
   });
-  return ok(res, { templates });
+  return ok(res, {
+    templates: templates.map((template) => ({ ...template, category: templateCategory(template) })),
+  });
 }
 
 async function profile(req, res) {
@@ -165,7 +177,67 @@ async function adminOverview(_req, res) {
     }
   }
 
+  const chatCount = await prisma.chatMessage.count({ where: { role: 'assistant', creditsCharged: { gte: 0 } } });
+  const totalGenerations = jobs.length + chatCount;
+  const hasVerifiedRevenue = paymentsPaid.length > 0;
+  const hasProviderBalance = walletsCompany.some((wallet) => wallet.verifiedRemaining != null);
+  const sellingPriceInr = ((await prisma.businessSettings.findUnique({ where: { id: 'default' } }))?.fallbackPaisePerCredit || 100) / 100;
+  const consumed = await prisma.creditWallet.aggregate({ _sum: { lifetimeConsumed: true } });
+  const consumedCredits = consumed._sum.lifetimeConsumed || 0;
+  const demoRevenueInr = 2490;
+  const demoApiExpenseUsd = 18.4;
+  const demoProviderBalanceUsd = 42;
+  const revenueInr = hasVerifiedRevenue ? revenue : demoRevenueInr;
+  const apiExpensesUsd = providerCost > 0 ? providerCost : demoApiExpenseUsd;
+  const apiExpensesInr = apiExpensesUsd * usdInr;
+  const estimatedProfitInr = revenueInr - apiExpensesInr - (hasVerifiedRevenue ? fees : 0);
+  const profitMargin = revenueInr > 0 ? estimatedProfitInr / revenueInr : 0;
+
   return ok(res, {
+    business: {
+      totalUsers: users.length,
+      totalGenerations,
+      revenueInr,
+      revenueSource: hasVerifiedRevenue ? 'verified_payments' : 'demo',
+      revenueNote: hasVerifiedRevenue
+        ? 'Verified paid payments only.'
+        : 'Demo revenue. No verified customer payments are stored yet.',
+      apiExpensesUsd,
+      apiExpensesSource: providerCost > 0 ? 'job_estimates' : 'demo',
+      apiExpensesNote: providerCost > 0
+        ? 'Catalog estimates from generation jobs, not provider invoices.'
+        : 'Demo API expense. No estimated job costs are stored yet.',
+      estimatedProfitInr,
+      profitMargin,
+      profitSource: hasVerifiedRevenue && providerCost > 0 ? 'estimate' : 'demo',
+      consumedCredits,
+      sellingPriceInr,
+      providerUsage: costByProvider,
+      purchasedCredits: walletsCompany.reduce((sum, wallet) => sum + (wallet.purchasedCredits || 0), 0),
+      purchasedAmount: walletsCompany.reduce((sum, wallet) => sum + (wallet.purchaseAmount || 0), 0),
+      remainingBudgetUsd: hasProviderBalance
+        ? walletsCompany.reduce((sum, wallet) => sum + (wallet.verifiedRemaining || 0), 0)
+        : null,
+      providerBalances: walletsCompany.map((wallet) => ({
+        provider: wallet.provider,
+        verifiedRemaining: wallet.verifiedRemaining,
+        purchasedCredits: wallet.purchasedCredits,
+        purchaseAmount: wallet.purchaseAmount,
+        consumption: wallet.consumption,
+        currency: wallet.currency,
+        source: wallet.verifiedRemaining != null ? 'admin_verified' : 'unavailable',
+      })),
+      demoProviderBalanceUsd: hasProviderBalance ? null : demoProviderBalanceUsd,
+      providerBalanceNote: hasProviderBalance
+        ? 'Balances are Admin-entered verified remaining amounts.'
+        : 'Demo provider balance. No verified provider remaining balance has been entered.',
+      spendingLimits: {
+        dailyImageLimit: settings?.dailyImageLimit ?? runtime.dailyImageLimit,
+        dailyVideoLimit: settings?.dailyVideoLimit ?? runtime.dailyVideoLimit,
+        globalDailyImageLimit: settings?.globalDailyImageLimit ?? runtime.globalDailyImageLimit,
+        globalDailyVideoLimit: settings?.globalDailyVideoLimit ?? runtime.globalDailyVideoLimit,
+      },
+    },
     analytics: {
       totalUsers: users.length,
       activeUsers,
@@ -471,6 +543,7 @@ async function adminModelPricing(req, res) {
       id: z.string(),
       creditCost: z.coerce.number().int().min(0),
       qualityTier: z.enum(['economy', 'professional', 'premium']).optional(),
+      estimatedUsd: z.coerce.number().min(0).optional(),
       marginApproved: z.boolean().optional(),
     })
     .parse(req.body);
@@ -478,8 +551,9 @@ async function adminModelPricing(req, res) {
   const plans = await prisma.plan.findMany();
   const model = await prisma.aiModelConfig.findUnique({ where: { id: body.id } });
   if (!model) throw new AppError('Model not found', 404, 'NOT_FOUND');
+  const providerUsd = body.estimatedUsd != null ? body.estimatedUsd : model.pricing?.estimatedUsdPerRun || 0;
   const estimate = estimateMargin({
-    providerUsd: model.pricing?.estimatedUsdPerRun || 0,
+    providerUsd,
     creditCost: body.creditCost,
     revenuePerCreditInr: lowestRevenuePerCredit(plans),
     usdInrRate: settings?.usdInrRate || 83,
@@ -495,9 +569,79 @@ async function adminModelPricing(req, res) {
   }
   const updated = await prisma.aiModelConfig.update({
     where: { id: body.id },
-    data: { creditCost: body.creditCost, qualityTier: body.qualityTier || model.qualityTier },
+    data: {
+      creditCost: body.creditCost,
+      qualityTier: body.qualityTier || model.qualityTier,
+      pricing: {
+        ...(model.pricing && typeof model.pricing === 'object' ? model.pricing : {}),
+        paid: model.pricing?.paid !== false,
+        estimatedUsdPerRun: providerUsd,
+      },
+    },
   });
   return ok(res, { model: updated, estimate });
+}
+
+async function adminBusiness(req, res) {
+  const [biz, settings] = await Promise.all([
+    prisma.businessSettings.findUnique({ where: { id: 'default' } }),
+    prisma.appSettings.findUnique({ where: { id: 'default' } }),
+  ]);
+  if (req.method === 'GET') {
+    return ok(res, {
+      settings: {
+        sellingPriceInr: (biz?.fallbackPaisePerCredit || 100) / 100,
+        freeTrialImageAllowance: biz?.freeTrialImageAllowance ?? 10,
+        maxRequestCostUsd: (biz?.maxRequestCostMicroUsd || 5000000) / 1e6,
+        usdInrRate: settings?.usdInrRate || 85,
+        dailyImageLimit: settings?.dailyImageLimit ?? runtime.dailyImageLimit,
+        dailyVideoLimit: settings?.dailyVideoLimit ?? runtime.dailyVideoLimit,
+        globalDailyImageLimit: settings?.globalDailyImageLimit ?? runtime.globalDailyImageLimit,
+        globalDailyVideoLimit: settings?.globalDailyVideoLimit ?? runtime.globalDailyVideoLimit,
+      },
+    });
+  }
+  const body = z
+    .object({
+      sellingPriceInr: z.coerce.number().min(0).optional(),
+      freeTrialImageAllowance: z.coerce.number().int().min(0).optional(),
+      maxRequestCostUsd: z.coerce.number().min(0).optional(),
+      usdInrRate: z.coerce.number().min(1).optional(),
+      dailyImageLimit: z.coerce.number().int().min(0).optional(),
+      dailyVideoLimit: z.coerce.number().int().min(0).optional(),
+      globalDailyImageLimit: z.coerce.number().int().min(0).optional(),
+      globalDailyVideoLimit: z.coerce.number().int().min(0).optional(),
+    })
+    .parse(req.body);
+  if (
+    body.sellingPriceInr != null ||
+    body.freeTrialImageAllowance != null ||
+    body.maxRequestCostUsd != null
+  ) {
+    await prisma.businessSettings.upsert({
+      where: { id: 'default' },
+      create: { id: 'default' },
+      update: {
+        ...(body.sellingPriceInr != null ? { fallbackPaisePerCredit: Math.round(body.sellingPriceInr * 100) } : {}),
+        ...(body.freeTrialImageAllowance != null ? { freeTrialImageAllowance: body.freeTrialImageAllowance } : {}),
+        ...(body.maxRequestCostUsd != null ? { maxRequestCostMicroUsd: Math.round(body.maxRequestCostUsd * 1e6) } : {}),
+        updatedByUserId: req.user.id,
+      },
+    });
+  }
+  const settingsPatch = {};
+  for (const key of ['usdInrRate', 'dailyImageLimit', 'dailyVideoLimit', 'globalDailyImageLimit', 'globalDailyVideoLimit']) {
+    if (body[key] != null) settingsPatch[key] = body[key];
+  }
+  if (Object.keys(settingsPatch).length) {
+    const updated = await prisma.appSettings.update({
+      where: { id: 'default' },
+      data: { ...settingsPatch, updatedByUserId: req.user.id },
+    });
+    const { applySettingsRow } = require('../config/runtime');
+    applySettingsRow(updated);
+  }
+  return adminBusiness({ ...req, method: 'GET' }, res);
 }
 
 async function jobEvents(req, res) {
@@ -560,5 +704,6 @@ module.exports = {
   adminProfit,
   adminTemplates,
   adminModelPricing,
+  adminBusiness,
   jobEvents,
 };

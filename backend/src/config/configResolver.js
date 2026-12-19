@@ -44,6 +44,8 @@ const resolved = {
   geminiKeySource: /** @type {ConfigSource} */ (env.geminiApiKey ? 'environment' : 'none'),
   runwareApiKey: env.runwareApiKey || '',
   runwareKeySource: /** @type {ConfigSource} */ (env.runwareApiKey ? 'environment' : 'none'),
+  openrouterApiKey: env.openrouterApiKey || '',
+  openrouterKeySource: /** @type {ConfigSource} */ (env.openrouterApiKey ? 'environment' : 'none'),
   /** True when AppSettings has a non-empty credential field (even if decrypt fails) */
   replicateAdminOverride: false,
   falAdminOverride: false,
@@ -69,6 +71,8 @@ const resolved = {
   activeRunwareKeyId: /** @type {string|null} */ (null),
   activeGeminiKeyName: /** @type {string|null} */ (null),
   activeRunwareKeyName: /** @type {string|null} */ (null),
+  activeOpenrouterKeyId: /** @type {string|null} */ (null),
+  activeOpenrouterKeyName: /** @type {string|null} */ (null),
 };
 
 function decodeDbSecret(stored) {
@@ -85,6 +89,7 @@ function envCredential(provider) {
   if (provider === 'fal') return env.falKey || '';
   if (provider === 'gemini') return env.geminiApiKey || '';
   if (provider === 'runware') return env.runwareApiKey || '';
+  if (provider === 'openrouter') return env.openrouterApiKey || '';
   return '';
 }
 
@@ -283,6 +288,14 @@ function setResolvedCredential(provider, { token, source, activeKeyId, activeKey
     if (decryptError) resolved.credentialDecryptError = decryptError;
     return;
   }
+  if (name === 'openrouter') {
+    resolved.openrouterApiKey = token || '';
+    resolved.openrouterKeySource = src;
+    resolved.activeOpenrouterKeyId = activeKeyId || null;
+    resolved.activeOpenrouterKeyName = activeKeyName || null;
+    if (decryptError) resolved.credentialDecryptError = decryptError;
+    return;
+  }
   throw new Error(`Unknown provider: ${provider}`);
 }
 
@@ -334,6 +347,18 @@ function resolveActiveCredential(provider) {
       masked: maskSecret(resolved.runwareApiKey),
       activeKeyId: resolved.activeRunwareKeyId,
       activeKeyName: resolved.activeRunwareKeyName,
+    };
+  }
+  if (name === 'openrouter') {
+    return {
+      provider: 'openrouter',
+      token: resolved.openrouterApiKey,
+      source: resolved.openrouterKeySource,
+      sourceLabel: SOURCE_LABEL[resolved.openrouterKeySource] || resolved.openrouterKeySource,
+      adminOverride: resolved.openrouterKeySource === 'admin',
+      masked: maskSecret(resolved.openrouterApiKey),
+      activeKeyId: resolved.activeOpenrouterKeyId,
+      activeKeyName: resolved.activeOpenrouterKeyName,
     };
   }
   throw new Error(`Unknown provider: ${provider}`);
@@ -422,6 +447,14 @@ function publicCredentialStatus() {
       hasDatabaseValue: resolved.runwareKeySource === 'admin',
       hasEnvironmentValue: Boolean(env.runwareApiKey),
       encryptedAtRest: resolved.runwareKeySource === 'admin',
+    },
+    openrouter: {
+      masked: maskSecret(resolved.openrouterApiKey),
+      source: resolved.openrouterKeySource,
+      sourceLabel: SOURCE_LABEL[resolved.openrouterKeySource] || resolved.openrouterKeySource,
+      hasDatabaseValue: resolved.openrouterKeySource === 'admin',
+      hasEnvironmentValue: Boolean(env.openrouterApiKey),
+      encryptedAtRest: resolved.openrouterKeySource === 'admin',
     },
     priority: 'Admin Configuration overrides Environment Default when set.',
     note: 'Full secrets are never returned. Active key never silently falls back to another key on failure/credits.',

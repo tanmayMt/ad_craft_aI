@@ -3,7 +3,7 @@
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 
-const PROVIDERS = new Set(['replicate', 'fal', 'gemini', 'runware']);
+const PROVIDERS = new Set(['replicate', 'fal', 'gemini', 'runware', 'openrouter']);
 
 function optionalInt(name, fallback) {
   const raw = process.env[name];
@@ -59,6 +59,17 @@ const env = {
   runwareApiKey: process.env.RUNWARE_API_KEY || '',
   runwareImageModel: process.env.RUNWARE_IMAGE_MODEL || 'bfl:flux@3-image-klein',
   runwareVideoModel: process.env.RUNWARE_VIDEO_MODEL || '',
+
+  openrouterApiKey: process.env.OPENROUTER_API_KEY || '',
+  openrouterChatModel: process.env.OPENROUTER_CHAT_MODEL || 'openai/gpt-4o-mini',
+
+  r2: {
+    accountId: process.env.R2_ACCOUNT_ID || '',
+    accessKeyId: process.env.R2_ACCESS_KEY_ID || '',
+    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || '',
+    bucketName: process.env.R2_BUCKET_NAME || '',
+    publicUrl: process.env.R2_PUBLIC_URL || '',
+  },
 
   redisUrl: process.env.REDIS_URL || '',
   razorpayKeyId: process.env.RAZORPAY_KEY_ID || '',

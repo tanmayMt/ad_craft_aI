@@ -1,87 +1,646 @@
-## ADDITIONAL REQUIREMENT — ADMIN FULL AI GENERATION ACCESS
+# AdCraft AI — Commercial Platform Upgrade
 
-Ensure that Admin and Super Admin can access and use every AI capability supported by the platform.
+Act as a senior Full Stack Developer, AI Integration Architect, SaaS Architect, and Database Engineer.
 
-### 1. Full Admin AI Access
+Transform the existing AdCraft AI application into a production-ready commercial AI SaaS platform using Hybrid AI Integration, Smart AI Routing, Credit-Based Pricing, Subscription Management, Cost Optimization, and a comprehensive Admin Console.
 
-Admin must be able to:
+## 1. Analyze the Existing Project First
 
-- Generate AI images using all enabled image models.
-- Edit and enhance images.
-- Generate text-to-video.
-- Generate image-to-video.
-- Generate video with synchronized audio.
-- Generate AI voiceovers and speech.
-- Generate AI music and sound effects.
-- Use AI Chat and Advanced Reasoning.
-- Generate and explain code.
-- Analyze PDFs and documents.
-- Remove image backgrounds.
-- Upscale images.
-- Access every new AI capability added in the future.
+Before implementing any changes:
 
-### 2. Admin Privileges
+- Read and understand the entire existing codebase.
+- Review the frontend, backend, database schema, APIs, authentication, AI integrations, Admin Console, and existing business logic.
+- Identify which requested features are already implemented, partially implemented, missing, or require improvement.
+- Reuse existing components, services, APIs, and database tables wherever possible.
+- Modify existing functionality wherever necessary instead of creating duplicate implementations.
+- Preserve existing working features, user accounts, generation history, and database records.
+- Follow the existing project architecture, design system, and coding conventions.
+- Do not rebuild the application from scratch or unnecessarily change the technology stack.
 
-- Admin can use every enabled AI model and provider.
-- Admin is not restricted by normal user subscription plans.
-- Admin is not restricted by normal user credit wallet limits.
-- Admin is not restricted by free trial generation limits.
-- Admin can access economy, professional and premium models.
-- Admin can select available providers and models manually.
-- Admin can generate content directly from the Admin Console or the main AI Studio.
+After completing the analysis, proceed with the implementation.
 
-### 3. Security and Spending Protection
+## 2. Hybrid AI Provider Integration
 
-Admin privileges must NOT bypass:
+Implement a centralized, extensible AI provider architecture supporting:
 
-- Provider API billing requirements.
-- Allow Paid Generation authorization.
-- Provider spending limits.
-- API rate limits.
-- Provider availability.
-- Content safety policies.
-- API key security.
+| Provider | Capabilities |
+|---|---|
+| OpenRouter | AI chat, coding, reasoning, document analysis |
+| fal.ai | Image generation, image editing, video and audio |
+| Runware | Cost-effective image and video generation |
+| Existing providers | Preserve all currently working integrations |
+| Direct APIs | Support additional official APIs when required |
 
-Admin generation must still record actual API costs, usage and generation history.
+Create a shared provider interface that supports model discovery, capability validation, cost estimation, generation, status checking, error handling, and usage tracking.
 
-### 4. Admin Generation Dashboard
+Allow administrators to add, enable, disable, and configure providers without changing unrelated application code.
 
-Provide a dedicated Admin AI Studio with:
+Verify actual provider capabilities, model identifiers, API pricing, commercial usage permissions, and integration requirements using official documentation.
 
-- All AI capabilities.
-- Provider selection.
-- Model selection.
-- Prompt input.
-- File upload.
-- Quality settings.
-- Duration and audio controls.
+## 3. Smart AI Routing System
+
+Implement an intelligent AI routing engine that evaluates:
+
+- Provider API cost.
+- Requested output quality.
+- Generation speed.
+- Provider availability and health.
+- Supported capabilities and parameters.
+- Customer budget.
+- Company profit margin.
+- Provider balance and spending limits.
+- Historical success rates.
+
+Select the most cost-effective suitable provider without compromising the customer's selected requirements.
+
+Do not select a provider solely because it is cheaper. Validate model compatibility, output quality, and supported features before routing.
+
+## 4. AI Model Selection
+
+Provide two selection options:
+
+**Automatic Selection**
+
+Automatically select the most suitable AI model and provider based on the user's requirements.
+
+**Manual Selection**
+
+Allow users to select a specific available AI model.
+
+Implement the following pricing and quality modes:
+
+- Economy — Affordable AI generation.
+- Standard — Balanced cost and quality.
+- Premium — Advanced models and higher-quality outputs.
+
+Display the estimated credit consumption before generation.
+
+Keep the interface simple enough for users without technical knowledge.
+
+## 5. AI Capabilities
+
+Review and upgrade the existing AI tools to support:
+
+- AI Chat.
+- AI Reasoning.
+- AI Coding.
+- Document Analysis.
+- Text-to-Image Generation.
+- Image-to-Image Generation.
+- Image Editing.
+- Background Removal.
+- Text-to-Video Generation.
+- Image-to-Video Generation.
+- Video Generation with Audio.
+- AI Voiceover.
+- AI Music Generation.
+- Product Photography.
+- Advertisement Creation.
+- Social Media Content Creation.
+- Content Writing.
+- Translation.
+
+Implement capabilities only through compatible, verified provider integrations.
+
+If a capability is not configured or available, display an appropriate status instead of generating fake results.
+
+Keep the architecture extensible for future AI workflow automation and additional tools.
+
+## 6. Automatic Provider Fallback
+
+Implement automatic fallback when a provider:
+
+- Becomes unavailable.
+- Experiences a temporary API error.
+- Reaches its rate limit.
+- Has insufficient balance.
+- Fails to complete a generation.
+
+Fallback must respect the customer's selected model requirements, quality, budget, and estimated credit charge.
+
+Requirements:
+
+- Configurable maximum retry attempts.
+- Configurable provider priority.
+- Provider health monitoring.
+- Duplicate request prevention.
+- No duplicate customer charges.
+- Track costs incurred by failed provider attempts.
+- Release reserved credits when generation fails.
+- Do not automatically switch to paid generation when paid generation is disabled.
+- Request customer approval when an alternative exceeds the approved price or changes a manually selected model.
+
+## 7. Centralized AI Model Pricing
+
+Implement a dynamic pricing engine.
+
+Each AI model must support configurable:
+
+- Provider API rate.
+- Billing unit: token, image, megapixel, second, character, or request.
+- Currency and exchange rate.
+- Resolution and duration multipliers.
+- Server and operational cost allocation.
+- Storage cost.
+- Payment processing cost allocation.
+- Retry cost allowance.
+- Minimum profit margin.
+- Final customer selling price.
+- Required credits.
+- Pricing source and last verification date.
+
+Use decimal-safe calculations for financial values.
+
+All model pricing must be stored centrally and managed from the Admin Console.
+
+Do not hardcode pricing across frontend components.
+
+## 8. Profit Protection System
+
+Implement pre-generation cost and profitability validation.
+
+Use the following calculation structure:
+
+Total Estimated Cost = API Cost + Operational Cost + Storage Cost + Allocated Fees + Risk Allowance
+
+Minimum Net Selling Price = Total Estimated Cost / (1 - Target Profit Margin)
+
+Profit = Net Revenue - Total Cost
+
+Profit Margin = (Profit / Net Revenue) × 100
+
+Account for applicable taxes separately from company revenue.
+
+Support a configurable minimum contribution margin, initially using 30% as a proposed default.
+
+Before allowing a paid generation:
+
+1. Estimate the complete generation cost.
+2. Calculate the customer selling price.
+3. Check the expected profit margin.
+4. Validate the user's available credits.
+5. Validate provider and platform spending limits.
+6. Reserve credits.
+7. Process the generation.
+8. Record actual provider costs.
+9. Finalize the transaction or release the reservation.
+
+Block any generation estimated to fall below the configured minimum margin unless an authorized administrator explicitly permits a subsidized request.
+
+Track estimated and actual profitability separately. Do not treat estimated profit as guaranteed profit.
+
+## 9. Unified Credit and Wallet System
+
+Implement a single credit wallet for all AI services.
+
+Support:
+
+- Purchased credits.
+- Subscription credits.
+- Free-trial credits.
+- Promotional credits.
+- Credit expiry rules.
+- Credit reservations.
+- Credit deductions.
+- Credit refunds.
+- Credit transaction history.
+- Admin credit adjustments.
+- Credit recharge.
+- Low-balance notifications.
+
+Example credit pricing for initial configuration:
+
+| AI Service | Example Credits |
+|---|---:|
+| Basic AI Chat | 1 |
+| Basic Image | 5 |
+| Premium Image | 15 |
+| Basic Video | 50 |
+| Premium Video | 150 |
+| Voice Generation | 10 |
+
+These are illustrative values only. Actual credit requirements must be calculated through the centralized pricing engine.
+
+Implement an auditable transaction ledger with atomic database transactions, concurrency protection, and idempotency.
+
+Never allow negative balances or duplicate credit deductions.
+
+## 10. Subscription Management
+
+Implement configurable subscription plans.
+
+| Plan | Proposed Monthly Price |
+|---|---:|
+| Free Trial | ₹0 |
+| Starter | ₹299 |
+| Professional | ₹999 |
+| Business | ₹2,499 |
+| Enterprise | Custom |
+
+Support:
+
+- Monthly and annual subscriptions.
+- Configurable credit allowances.
+- Model and feature access permissions.
+- Subscription renewal.
+- Upgrade and downgrade.
+- Cancellation.
+- Subscription expiry.
+- Additional credit purchases.
+- Team access and collaboration where implemented.
+- Billing history.
+- Invoices.
+- Payment status.
+
+Ensure that subscription allowances are calculated against the effective revenue per credit, including discounts, taxes, payment fees, and full credit consumption.
+
+Avoid unlimited access to expensive AI models.
+
+Allow administrators to create, edit, activate, deactivate, and manage subscription plans.
+
+## 11. Payment Gateway Integration
+
+Integrate Razorpay using secure server-side payment processing.
+
+Support:
+
+- Subscription payments.
+- Credit purchases.
+- Payment verification.
+- Signed webhook verification.
+- Payment transaction history.
+- Invoices.
+- Failed payments.
+- Refund management.
+- Payment reconciliation.
+- Configurable taxes and payment gateway fees.
+
+Never trust payment confirmation received only from the frontend.
+
+Prevent duplicate credit allocation when payment callbacks or webhooks are received multiple times.
+
+Use test mode during development. Do not enable live transactions or purchase services automatically.
+
+## 12. Comprehensive Admin Console
+
+Review the existing Admin Console and extend it wherever required.
+
+### Dashboard
+
+Display:
+
+- Total registered users.
+- Active users.
+- Paying customers.
+- Free users.
+- Total AI generations.
+- Successful and failed generations.
+- Customer revenue.
+- API expenditure.
+- Infrastructure expenditure.
+- Total operational expenses.
+- Estimated and actual profit.
+- Profit margin.
+- Provider balances.
+- Monthly recurring revenue.
+- Credit consumption.
+
+### AI Provider Management
+
+- Add and configure AI providers.
+- Enable or disable providers.
+- Secure API key management.
+- Test provider connections.
+- Configure provider priority.
+- Monitor API usage and health.
+- Configure free and paid access.
+- View provider-level costs and generation statistics.
+
+Preserve and improve the existing Free Only Mode and Allow Paid Generation settings.
+
+Never automatically rotate API keys or enable paid generation without authorization.
+
+### AI Model Management
+
+- Add, edit, activate, and deactivate models.
+- Assign models to AI providers.
+- Configure model capabilities.
+- Configure supported parameters.
+- Define Economy, Standard, and Premium models.
+- Configure free and paid models.
+- Set model pricing and credit consumption.
+- Configure minimum profit margins.
+- Monitor model performance and profitability.
+
+### Smart Routing Management
+
+- Enable or disable automatic routing.
+- Configure routing priorities.
+- Configure cost, quality, speed, and availability preferences.
+- Enable or disable fallback.
+- Configure retry limits.
+- View provider selection history and routing decisions.
+- Compare estimated and actual provider costs.
+
+### Pricing and Profit Management
+
+- Manage USD-to-INR exchange rate assumptions.
+- Manage API pricing.
+- Configure selling prices.
+- Configure credit conversion rates.
+- Manage taxes and payment gateway fees.
+- Set global and model-specific profit margin targets.
+- Calculate estimated generation profitability.
+- Review loss-making generations.
+- Maintain pricing change history.
+
+### Customer and Credit Management
+
+- View customer accounts and usage history.
+- View subscriptions.
+- View available and reserved credit balances.
+- Add or deduct credits with a recorded reason.
+- View credit transactions.
+- Manage refunds.
+- Configure free-trial eligibility and limits.
+- Manage account access.
+
+### Spending Limits
+
+- Global daily and monthly API spending limits.
+- Provider-specific spending limits.
+- Model-specific spending limits.
+- Customer-specific usage limits.
+- Free-trial spending limits.
+- Low provider balance alerts.
+- Automatic generation suspension when applicable limits are reached.
+
+Use Asia/Kolkata as the default business timezone, while keeping the timezone configurable.
+
+## 13. Business Financial Management
+
+Create an Admin Console section called **Finance & Business Analytics**.
+
+Include:
+
+- Initial investment management.
+- Monthly infrastructure expenses.
+- AI provider expenses.
+- Employee salaries.
+- Marketing expenses.
+- Database and storage expenses.
+- Domain and hosting expenses.
+- Payment processing fees.
+- Refunds and failed generation expenses.
+- Revenue tracking.
+- Monthly operating profit or loss.
+- Annual projections.
+- Break-even analysis.
+- Customer conversion analytics.
+
+Allow administrators to add, edit, categorize, and track expenses.
+
+Separate actual recorded financial data from hypothetical business projections.
+
+## 14. Interactive Financial Calculators
+
+Implement the following functional calculators inside the Admin Console.
+
+### Initial Investment Calculator
+
+Calculate initial domain, hosting, provider credits, database, storage, setup expenses, and contingency funding.
+
+### Generation Profit Calculator
+
+Calculate API costs, operational costs, customer selling prices, credit requirements, contribution, and profit margin for individual AI generations.
+
+### Monthly Business Profit Simulator
+
+Allow administrators to modify:
+
+- Total registered users.
+- Paying customer conversion rate.
+- Average subscription price.
+- API cost per paying customer.
+- API cost per free customer.
+- Infrastructure expenses.
+- Employee salaries.
+- Marketing expenses.
+- Storage and database expenses.
+- Payment gateway fees.
+- Taxes.
+- Other operational expenses.
+
+Automatically calculate revenue, expenses, monthly operating profit or loss, annualized projections, and profit margin.
+
+### Break-Even Calculator
+
+Calculate the minimum paying customers required to cover modeled business expenses.
+
+Handle zero or negative contribution correctly and indicate when break-even is not achievable under the current assumptions.
+
+### Media Storage Cost Calculator
+
+Calculate storage expenses based on stored file volume, free allowances, provider pricing, read/write operations, and retention periods.
+
+### Subscription Profitability Calculator
+
+Calculate expected profitability when customers consume their entire subscription credit allowance.
+
+All calculators must update dynamically as administrators change input values.
+
+Provide suitable charts, breakdowns, filters, and CSV exports.
+
+## 15. Infrastructure Cost Management
+
+Use the existing deployment architecture where possible:
+
+| Service | Provider |
+|---|---|
+| Frontend | Vercel |
+| Backend | Render |
+| Database | Neon PostgreSQL |
+| Media Storage | Cloudflare R2 |
+| Payments | Razorpay |
+| Email | Resend |
+| AI Providers | OpenRouter, fal.ai, Runware and existing integrations |
+
+Allow infrastructure pricing to be configured from the Admin Console.
+
+Use the following initial planning assumptions:
+
+- Exchange rate: ₹95/USD.
+- OpenRouter API budget: $20 plus applicable purchase fees.
+- fal.ai API budget: $50.
+- Runware API budget: $30.
+- Proposed initial funding: ₹25,000.
+- Proposed monthly infrastructure budget: ₹7,155.
+
+Treat these as editable planning assumptions, not fixed prices or actual purchases.
+
+Automatically calculate INR amounts from the configured exchange rate. Do not retain inconsistent hardcoded USD-to-INR conversions.
+
+## 16. Media Storage and Background Processing
+
+Implement or improve Cloudflare R2 integration for generated images, videos, audio, and uploaded files.
+
+- Store files in object storage instead of directly in PostgreSQL.
+- Store file metadata and storage references in the database.
+- Implement secure upload and download access.
+- Configure media retention policies.
+- Track storage usage.
+- Implement safe expired-file cleanup.
+- Preserve existing generation history and valid media references.
+
+Use asynchronous background jobs for long-running AI generations, video rendering, audio generation, and media processing.
+
+Implement persistent job states, timeout handling, progress updates, retry controls, and interrupted-job recovery.
+
+## 17. Customer Dashboard and User Experience
+
+Improve the existing customer dashboard to include:
+
+- Available credits.
+- Current subscription plan.
+- AI model selection.
+- Automatic and manual selection.
+- Economy, Standard, and Premium modes.
+- Estimated generation price.
 - Generation progress.
-- Preview and download.
 - Generation history.
-- Actual API cost tracking.
+- Transaction history.
+- Subscription management.
+- Credit recharge.
+- Download and management of generated files.
 
-### 5. Backend Authorization
+Maintain a professional and responsive UI consistent with the existing AdCraft AI design.
 
-Implement Admin privileges securely on the backend using role-based access control.
+Reuse existing components, navigation, themes, layouts, and styles wherever possible.
 
-Do not rely only on frontend role checks.
+Avoid unnecessary technical terminology for general customers.
 
-Ensure Admin can use every compatible, enabled AI capability without receiving normal user credit or subscription restriction errors.
+## 18. Database Architecture
 
-Do not create mock generation results or placeholder functionality.
+Review the existing PostgreSQL schema and extend it where required.
 
-### 6. Testing
+Support persistent records for:
 
-Verify that:
+- AI providers.
+- AI models.
+- Provider model mappings.
+- Pricing and pricing history.
+- Routing configuration.
+- Generation requests and attempts.
+- Usage and actual API costs.
+- Credit wallets and transactions.
+- Credit reservations.
+- Subscription plans.
+- Customer subscriptions.
+- Payment transactions.
+- Refunds.
+- Financial expenses.
+- Spending limits.
+- Media assets.
+- Business settings.
+- Audit logs.
 
-1. Admin can generate images without a user subscription.
-2. Admin can generate videos with audio using a compatible configured model.
-3. Admin can access all enabled models.
-4. Admin can use chat, code, reasoning and document analysis.
-5. Normal users remain subject to their plans and credit limits.
-6. Provider billing authorization and spending limits still apply to Admin.
-7. All Admin generation activity is logged correctly.
+Reuse existing equivalent tables rather than creating duplicate tables.
 
-Implement this functionality in the existing project without breaking any working features.
+Implement safe, backward-compatible database migrations, indexes, constraints, and appropriate relationships.
 
-**Final requirement: Admin must have unrestricted access to the platform's supported AI features, while external provider billing, safety and spending protections remain enforced.**
+Do not reset the existing database or delete production data.
+
+## 19. Security and Reliability
+
+Implement or verify:
+
+- Role-based access control.
+- Protected Admin Console routes.
+- Server-side authorization.
+- Secure environment variable management.
+- Encrypted storage for configurable provider secrets.
+- Masked API keys in the administrator interface.
+- Input validation.
+- Rate limiting.
+- Webhook signature verification.
+- Atomic financial transactions.
+- Idempotent payment and generation processing.
+- Audit logging.
+- Secure media access.
+- Monitoring and error tracking.
+
+Never expose provider API keys through frontend responses, logs, or public repositories.
+
+All pricing, permission, spending, and credit validation must happen on the backend.
+
+## 20. Future Business Expansion
+
+Keep the architecture extensible for:
+
+- Enterprise subscriptions.
+- Business team workspaces.
+- Third-party developer API access.
+- AI automation services.
+- Custom AI workflows.
+- Agency solutions.
+- White-label solutions.
+- Direct provider integrations.
+- Volume-based provider pricing.
+
+Do not present unfinished future features as operational functionality.
+
+## 21. Testing and Validation
+
+After implementation, thoroughly test:
+
+- Existing application functionality.
+- AI provider integrations.
+- Automatic and manual model selection.
+- Smart routing.
+- Provider fallback.
+- Free Only Mode.
+- Paid generation authorization.
+- Credit reservations and refunds.
+- Credit calculation accuracy.
+- Concurrent generation requests.
+- Spending limit enforcement.
+- Subscription management.
+- Payment verification.
+- Duplicate webhook handling.
+- Admin permissions.
+- Financial calculations.
+- Profit margin validation.
+- Database migrations.
+- Responsive UI.
+- Production builds.
+
+Use mocks, test environments, and provider sandboxes wherever necessary to avoid unauthorized API expenditure.
+
+Fix any errors, broken functionality, inconsistencies, or build failures identified during testing.
+
+## 22. Final Implementation Instructions
+
+- Implement functional features, not just frontend demonstrations.
+- Do not create placeholder buttons, fake analytics, or disconnected UI components.
+- Connect all required frontend functionality to the appropriate backend APIs and database records.
+- Use centralized services instead of duplicating business logic.
+- Preserve all existing working functionality.
+- Verify provider pricing and API availability before enabling commercial usage.
+- Do not automatically purchase APIs, deploy paid infrastructure, or enable live payments.
+- Continue implementation until all feasible requirements are completed and tested.
+- Document any features blocked by missing credentials, provider access, or external account configuration.
+
+After completing the implementation, provide a detailed summary containing:
+
+1. Existing features retained.
+2. Existing features modified.
+3. New features implemented.
+4. Admin Console improvements.
+5. Database migrations.
+6. New or updated environment variables.
+7. Required external provider configurations.
+8. Test and build results.
+9. Remaining tasks or limitations.
+10. Production deployment and commercial launch checklist.
+
+**Final Objective:** Transform the existing AdCraft AI application into a secure, scalable, cost-controlled, commercially viable AI SaaS platform without unnecessarily rebuilding or disrupting the existing system.

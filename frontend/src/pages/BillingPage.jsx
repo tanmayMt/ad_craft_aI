@@ -1,59 +1,53 @@
 import { useEffect, useState } from 'react';
-import { billingHistory, cancelBilling } from '../services/platformService';
+import { Link } from 'react-router-dom';
+import { billingHistory } from '../services/platformService';
 
 export default function BillingPage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
-
-  async function load() {
-    setData(await billingHistory());
-  }
 
   useEffect(() => {
-    load().catch((err) => setError(err.message));
+    billingHistory().then(setData).catch((err) => setError(err.message));
   }, []);
 
-  async function onCancel() {
-    try {
-      await cancelBilling();
-      setMessage('Subscription cancellation recorded.');
-      await load();
-    } catch (err) {
-      setError(err.message);
-    }
-  }
+  const payments = data?.payments || [];
+  const subscriptions = data?.subscriptions || [];
 
   return (
     <div className="animate-fade-up space-y-5">
-      <p className="page-kicker">Billing</p>
-      <h1 className="font-[family-name:var(--font-display)] text-4xl">Billing History</h1>
+      <p className="page-kicker">Account</p>
+      <h1 className="font-[family-name:var(--font-display)] text-4xl">Purchases</h1>
+      <p className="text-sm text-[var(--muted)] max-w-2xl">
+        This page lists what you have paid for and the credits that came with each purchase.
+        Online payment is not open yet, so a new account starts with free starter credits.
+      </p>
       {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
-      {message ? <p className="text-sm text-emerald-300">{message}</p> : null}
-      <button type="button" onClick={onCancel} className="rounded-full border border-[var(--borderline)] px-4 py-2 text-sm">
-        Cancel active subscription
-      </button>
-      {(data?.subscriptions || []).length ? (
-        <ul className="rounded-2xl border border-[var(--borderline)] bg-[var(--surface)] divide-y">
-          {(data.subscriptions || []).map((s) => (
-            <li key={s.id} className="px-4 py-3 text-sm">
-              {s.plan?.name || 'Plan'} · {s.status}
-              {s.cancelAtPeriodEnd ? ' · cancels at period end' : ''}
+      {subscriptions.length ? (
+        <ul className="rounded-2xl border border-[var(--borderline)] bg-[var(--surface)] divide-y divide-[var(--borderline)]">
+          {subscriptions.map((item) => (
+            <li key={item.id} className="px-4 py-3 text-sm">
+              {item.plan?.name || 'Plan'} · {item.status === 'active' ? 'Active' : item.status}
             </li>
           ))}
         </ul>
       ) : null}
-      <ul className="rounded-2xl border border-[var(--borderline)] bg-[var(--surface)] divide-y">
-        {(data?.payments || []).map((p) => (
-          <li key={p.id} className="px-4 py-3 text-sm flex justify-between gap-3">
-            <span>
-              Invoice {p.receipt || p.id} · {p.status} · ₹{Math.round((p.amountMinor || 0) / 100)} · {p.credits} credits
-            </span>
-            <span className="font-mono-ui text-xs">{p.providerOrderId}</span>
-          </li>
-        ))}
-      </ul>
-      {!data?.payments?.length ? <p className="text-sm text-[var(--muted)]">No payments yet.</p> : null}
+      {payments.length ? (
+        <ul className="rounded-2xl border border-[var(--borderline)] bg-[var(--surface)] divide-y divide-[var(--borderline)]">
+          {payments.map((payment) => (
+            <li key={payment.id} className="px-4 py-3 text-sm flex justify-between gap-3">
+              <span>
+                ₹{Math.round((payment.amountMinor || 0) / 100)} for {payment.credits} credits · {payment.status === 'paid' ? 'Paid' : payment.status}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <section className="rounded-2xl border border-[var(--borderline)] bg-[var(--surface)] p-5 space-y-3">
+          <p className="text-sm">You have not purchased a plan yet.</p>
+          <p className="text-sm text-[var(--muted)]">Review the plans to see the price, credits, and what those credits can create.</p>
+          <Link to="/pricing" className="btn-primary inline-flex">See plans and prices</Link>
+        </section>
+      )}
     </div>
   );
 }

@@ -48,7 +48,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/credits', label: 'My Credits', icon: Coins },
       { to: '/pricing', label: 'Pricing & Plans', icon: BadgeIndianRupee },
-      { to: '/billing', label: 'Billing History', icon: Receipt },
+      { to: '/billing', label: 'Purchases', icon: Receipt },
       { to: '/profile', label: 'Profile & Settings', icon: UserRound },
     ],
   },

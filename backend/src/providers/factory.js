@@ -8,6 +8,7 @@ const { ReplicateProvider } = require('./replicate.provider');
 const { FalProvider } = require('./fal.provider');
 const { GeminiProvider } = require('./gemini.provider');
 const { RunwareProvider } = require('./runware.provider');
+const { OpenRouterProvider } = require('./openrouter.provider');
 
 /** @type {Map<string, import('./types').AiProviderAdapter>} */
 const cache = new Map();
@@ -50,6 +51,8 @@ function getProvider(name, opts = {}) {
     adapter = new GeminiProvider(apiToken);
   } else if (providerName === 'runware') {
     adapter = new RunwareProvider(apiToken);
+  } else if (providerName === 'openrouter') {
+    adapter = new OpenRouterProvider(apiToken);
   } else {
     throw new Error(`Unknown AI provider: ${providerName}`);
   }

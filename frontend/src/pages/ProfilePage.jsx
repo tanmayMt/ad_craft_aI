@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getProfile, updateProfile } from '../services/platformService';
+import { getProfile, getWallet, updateProfile } from '../services/platformService';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -8,6 +8,7 @@ export default function ProfilePage() {
   const { preference, setPreference } = useTheme();
   const [name, setName] = useState(user?.name || '');
   const [profile, setProfile] = useState(null);
+  const [wallet, setWallet] = useState(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -18,6 +19,7 @@ export default function ProfilePage() {
         setName(p.name || '');
       })
       .catch((err) => setError(err.message));
+    getWallet().then((d) => setWallet(d.wallet)).catch(() => {});
   }, []);
 
   async function onSave(e) {
@@ -43,7 +45,9 @@ export default function ProfilePage() {
           <input className="mt-1 w-full rounded-xl border border-[var(--borderline)] px-3 py-2" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <p className="text-sm text-[var(--muted)]">{profile?.email}</p>
-        <p className="text-sm">Credits: {profile?.creditWallet?.balance ?? '—'}</p>
+        <p className="text-sm">Current plan: {wallet?.plan?.name || 'Free'}</p>
+        <p className="text-sm">Credits left: {wallet?.available ?? profile?.creditWallet?.balance ?? '—'}</p>
+        <p className="text-sm text-[var(--muted)]">Credits used: {wallet?.lifetimeConsumed ?? '—'}</p>
         <label className="block text-sm">
           Appearance
           <select
